@@ -598,7 +598,7 @@ export default function GovernanceView({
 
         {/* Attendance & Absences Panel */}
         {timeSubTab === 'attendance' && (
-          <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+          <div className="flex-1 overflow-y-auto p-5 space-y-4 text-[13px]">
             <div className="bg-white rounded-md border border-slate-200 p-5 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h3 className="text-sm font-semibold text-slate-800">Live Web Attendance & Shift Punches</h3>
@@ -715,7 +715,7 @@ export default function GovernanceView({
 
         {/* Shift Schedules Panel */}
         {timeSubTab === 'shifts' && (
-          <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+          <div className="flex-1 overflow-y-auto p-5 space-y-4 text-[13px]">
             <div className="bg-white rounded-md border border-slate-200 p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <div>
@@ -780,7 +780,7 @@ export default function GovernanceView({
                     <div key={s.id} className="p-4 border border-slate-200 rounded-md bg-slate-50/50 space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="font-semibold text-slate-800">{s.name}</span>
-                        <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-blue-50 text-[#0088ff] font-semibold">{s.code}</span>
+                        <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-blue-50 text-[#0088ff] font-semibold">{s.code}</span>
                       </div>
                       <p className="text-slate-600">Hours: {s.startTime} – {s.endTime} ({s.breakMinutes || 60}m break • {s.gracePeriodMinutes || 15}m grace)</p>
                       <p className="text-[11px] text-slate-500">
@@ -867,7 +867,7 @@ export default function GovernanceView({
                                             assignedEmployeeIds: prev.assignedEmployeeIds.filter((id) => id !== eid),
                                           }))
                                         }
-                                        className="text-rose-500 font-bold"
+                                        className="text-rose-500 font-semibold"
                                       >
                                         ×
                                       </button>
@@ -1229,7 +1229,7 @@ export default function GovernanceView({
                 </button>
 
                 <div className="flex items-center gap-2">
-                  <div className="px-3.5 py-1.5 rounded bg-[#00b87c] text-white font-mono font-bold text-xs shadow-2xs">
+                  <div className="px-3.5 py-1.5 rounded bg-[#00b87c] text-white font-mono font-semibold text-xs shadow-2xs">
                     {formatTimer(timerSeconds)}
                   </div>
                   <button
@@ -1292,7 +1292,7 @@ export default function GovernanceView({
                           </td>
                           <td className="py-2.5 px-3 font-semibold font-mono text-emerald-700">{Number(tl.hours).toFixed(2)}h</td>
                           <td className="py-2.5 px-3">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
                               tl.status === 'APPROVED' || tl.status === 'LOCKED'
                                 ? 'bg-emerald-50 text-emerald-700'
                                 : tl.status === 'REJECTED'
@@ -1362,7 +1362,7 @@ export default function GovernanceView({
                     <X size={15} />
                   </button>
                 </div>
-                <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
+                <div className="flex-1 overflow-y-auto p-4 space-y-4 text-[13px]">
                   <div>
                     <label className="block text-slate-500 mb-1">Period</label>
                     <select value={filterPeriod} onChange={(e) => setFilterPeriod(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded bg-white">
@@ -1440,7 +1440,7 @@ export default function GovernanceView({
             {/* Quick Add Project Modal */}
             {quickProjectModal && (
               <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-                <form onSubmit={handleQuickAddProject} className="bg-white rounded-md shadow-xl border border-slate-200 w-full max-w-md p-5 space-y-3 text-xs">
+                <form onSubmit={handleQuickAddProject} className="bg-white rounded-md shadow-xl border border-slate-200 w-full max-w-md p-5 space-y-3 text-[13px]">
                   <div className="flex items-center justify-between border-b pb-2">
                     <h4 className="font-semibold text-slate-800">Add Project</h4>
                     <button type="button" onClick={() => setQuickProjectModal(false)}><X size={15} /></button>
@@ -1466,7 +1466,7 @@ export default function GovernanceView({
             {/* Quick Add Phase Modal */}
             {quickPhaseModal && (
               <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-                <form onSubmit={handleQuickAddPhase} className="bg-white rounded-md shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-3 text-xs">
+                <form onSubmit={handleQuickAddPhase} className="bg-white rounded-md shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-3 text-[13px]">
                   <div className="flex items-center justify-between border-b pb-2">
                     <h4 className="font-semibold text-slate-800">Add Job / Phase</h4>
                     <button type="button" onClick={() => setQuickPhaseModal(false)}><X size={15} /></button>
@@ -1581,7 +1581,7 @@ export default function GovernanceView({
               </button>
               {letterViewOpen && (
                 <div className="absolute left-0 mt-1 w-56 bg-white rounded shadow-xl border border-slate-200 py-2 z-30 text-xs">
-                  <p className="px-3 py-1 text-[10px] font-semibold text-slate-400 uppercase">
+                  <p className="px-3 py-1 text-[11px] font-semibold text-slate-400 uppercase">
                     Public & Saved Views
                   </p>
                   <button
@@ -1682,7 +1682,7 @@ export default function GovernanceView({
                       <td className="py-3 px-4 text-slate-600">{rec.reason}</td>
                       <td className="py-3 px-4 text-slate-600">{rec.otherReason || rec.addressDetails || '-'}</td>
                       <td className="py-3 px-4">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
                           rec.status === 'APPROVED'
                             ? 'bg-emerald-50 text-emerald-700'
                             : rec.status === 'REJECTED'
@@ -1760,7 +1760,7 @@ export default function GovernanceView({
         {/* Create Custom View Modal */}
         {createLetterViewOpen && (
           <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-md shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-3 text-xs">
+            <div className="bg-white rounded-md shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-3 text-[13px]">
               <div className="flex items-center justify-between border-b pb-2">
                 <h4 className="font-semibold text-slate-800">Create Custom Address Proof View</h4>
                 <button type="button" onClick={() => setCreateLetterViewOpen(false)}><X size={15} /></button>
@@ -1807,7 +1807,7 @@ export default function GovernanceView({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-5 text-xs">
+            <div className="flex-1 overflow-y-auto p-5 text-[13px]">
               <div className="bg-white rounded-md border border-slate-200 p-6">
                 <h3 className="text-sm font-semibold text-slate-800 pb-3 mb-6 border-b border-slate-100">
                   Address Proof Details
@@ -1989,7 +1989,7 @@ export default function GovernanceView({
   // Legacy travel fallback:
   if (false && (activeTab === 'travel' || subViewHint === 'travel')) {
     return (
-      <div className="flex flex-col h-full bg-[#edf1f7] p-5 overflow-y-auto space-y-4 text-xs">
+      <div className="flex flex-col h-full bg-[#edf1f7] p-5 overflow-y-auto space-y-4 text-[13px]">
         <div className="bg-white rounded-md border border-slate-200 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -2098,13 +2098,13 @@ export default function GovernanceView({
                     <td className="py-2.5 px-3 font-mono font-semibold text-slate-700">
                       KES {Number(t.estimatedBudgetKes || 0).toLocaleString()}
                       {t.status === 'REIMBURSED' && (
-                        <div className="text-[10px] text-emerald-700 font-normal">
+                        <div className="text-[11px] text-emerald-700 font-normal">
                           Paid: KES {Number(t.reimbursementAmountKes || t.estimatedBudgetKes || 0).toLocaleString()}
                         </div>
                       )}
                     </td>
                     <td className="py-2.5 px-3">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
                         t.status === 'REIMBURSED' ? 'bg-teal-50 text-teal-700' :
                         t.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' :
                         t.status === 'REJECTED' ? 'bg-rose-50 text-rose-700' :
@@ -2211,7 +2211,7 @@ export default function GovernanceView({
   // Legacy engagement fallback:
   if (false && (activeTab === 'engagement' || subViewHint === 'engagement')) {
     return (
-      <div className="flex flex-col h-full bg-[#edf1f7] p-5 overflow-y-auto space-y-4 text-xs">
+      <div className="flex flex-col h-full bg-[#edf1f7] p-5 overflow-y-auto space-y-4 text-[13px]">
         <div className="bg-white rounded-md border border-slate-200 p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div>
@@ -2273,7 +2273,7 @@ export default function GovernanceView({
                 <div key={s.id} className="p-4 border border-slate-200 rounded-md bg-slate-50/40 space-y-2.5">
                   <div className="flex items-center justify-between">
                     <h4 className="font-semibold text-slate-800">{s.title}</h4>
-                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold text-[10px]">
+                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold text-[11px]">
                       Avg: {s.avgRating || 0} / 5 ({s.responseCount || 0} replies)
                     </span>
                   </div>
@@ -2386,7 +2386,7 @@ export default function GovernanceView({
   // Legacy tasks fallback:
   if (false && (activeTab === 'tasks' || subViewHint === 'tasks')) {
     return (
-      <div className="flex flex-col h-full bg-[#edf1f7] p-5 overflow-y-auto space-y-4 text-xs">
+      <div className="flex flex-col h-full bg-[#edf1f7] p-5 overflow-y-auto space-y-4 text-[13px]">
         <div className="bg-white rounded-md border border-slate-200 p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div>
@@ -2578,7 +2578,7 @@ export default function GovernanceView({
 
   // ==================== RENDER 3: FILES, POLICIES, TRAINING, DOCUMENTS & ER VAULT ====================
   return (
-    <div className="flex flex-col h-full bg-[#edf1f7] p-5 overflow-y-auto space-y-4 text-xs">
+    <div className="flex flex-col h-full bg-[#edf1f7] p-5 overflow-y-auto space-y-4 text-[13px]">
       <div className="bg-white rounded-md border border-slate-200 p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-slate-800">
@@ -2662,7 +2662,7 @@ export default function GovernanceView({
                             isSelfAuthor ? (
                               <span
                                 title="Maker-Checker enforced: Policy author cannot publish their own version"
-                                className="px-2 py-0.5 rounded border border-amber-300 bg-amber-50 text-amber-800 text-[10px] font-medium cursor-not-allowed"
+                                className="px-2 py-0.5 rounded border border-amber-300 bg-amber-50 text-amber-800 text-[11px] font-medium cursor-not-allowed"
                               >
                                 Maker-Checker: Author Cannot Self-Publish
                               </span>
@@ -3059,10 +3059,10 @@ export default function GovernanceView({
               return (
               <div key={c.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <span className="font-mono font-bold mr-2">{c.caseNumber}</span>
+                  <span className="font-mono font-semibold mr-2">{c.caseNumber}</span>
                   <span className="font-semibold text-slate-800">{c.title}</span>
-                  <span className="ml-2 px-2 py-0.5 bg-blue-50 text-[#0088ff] rounded text-[10px] font-bold">{c.status}</span>
-                  {c.isAnonymous && <span className="ml-1 px-1.5 py-0.5 bg-purple-50 text-purple-700 rounded text-[10px] font-semibold">ANONYMOUS</span>}
+                  <span className="ml-2 px-2 py-0.5 bg-blue-50 text-[#0088ff] rounded text-[11px] font-semibold">{c.status}</span>
+                  {c.isAnonymous && <span className="ml-1 px-1.5 py-0.5 bg-purple-50 text-purple-700 rounded text-[11px] font-semibold">ANONYMOUS</span>}
                   <p className="text-slate-500 mt-0.5">{c.allegationSummary}</p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">

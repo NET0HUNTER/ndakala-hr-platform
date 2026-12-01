@@ -21,7 +21,7 @@ const DEFAULT_CHECKLISTS = [
     owner: 'People & Operations',
     items: [
       { id: 'c1', text: 'Verify National ID, KRA PIN, NSSF & SHIF enrollment', done: true },
-      { id: 'c2', text: 'Provision Microsoft 365 account & SharePoint AES-256 employee vault', done: true },
+      { id: 'c2', text: 'Provision Microsoft 365 account & employee document folder', done: true },
       { id: 'c3', text: 'Execute signed Employment Agreement & Confidentiality NDA', done: true },
       { id: 'c4', text: 'Assign 90-Day Probation SMART Objectives with Line Manager', done: false },
       { id: 'c5', text: 'Complete Company Handbook & Data Protection policy acknowledgement', done: false },
@@ -48,7 +48,7 @@ const DEFAULT_CHECKLISTS = [
       { id: 'p1', text: 'Lock attendance regularization & approved leave/overtime inputs', done: true },
       { id: 'p2', text: 'Verify KRA PAYE, NSSF Tier I/II, SHIF 2.75% & Housing Levy 1.5%', done: true },
       { id: 'p3', text: 'Maker-Checker Managing Partner sign-off & KBA Bank EFT export', done: false },
-      { id: 'p4', text: 'Dispatch zero-PII link-only payslip notifications via M365 Graph', done: false },
+      { id: 'p4', text: 'Send portal link payslip notifications via Microsoft 365', done: false },
     ],
   },
 ];
@@ -229,7 +229,7 @@ export default function TasksChecklistsView({
   });
 
   return (
-    <div className="flex flex-col h-full bg-[#edf1f7] overflow-hidden text-xs">
+    <div className="flex flex-col h-full bg-[#edf1f7] overflow-hidden text-[13px]">
       {/* Sub-Tab Switcher Bar */}
       <div className="h-[44px] bg-white border-b border-slate-200 px-5 flex items-center justify-between flex-shrink-0">
         <div className="flex items-center space-x-6 h-full overflow-x-auto">
@@ -366,12 +366,12 @@ export default function TasksChecklistsView({
                           <td className="py-3 px-3 text-slate-700 font-medium">{t.assigneeName || 'Unassigned'}</td>
                           <td className="py-3 px-3 font-mono text-[11px] text-slate-600">{t.dueDate}</td>
                           <td className="py-3 px-3 text-center">
-                            <span className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${PRIORITY_BADGE[t.priority] || PRIORITY_BADGE.MEDIUM}`}>
+                            <span className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${PRIORITY_BADGE[t.priority] || PRIORITY_BADGE.MEDIUM}`}>
                               {t.priority}
                             </span>
                           </td>
                           <td className="py-3 px-3 text-center">
-                            <span className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${STATUS_BADGE[t.status] || STATUS_BADGE.TODO}`}>
+                            <span className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_BADGE[t.status] || STATUS_BADGE.TODO}`}>
                               {t.status.replace('_', ' ')}
                             </span>
                           </td>
@@ -433,8 +433,8 @@ export default function TasksChecklistsView({
                   return (
                     <div key={col.id} className={`bg-white rounded-md border border-slate-200 border-t-4 ${col.hdr} p-3.5 space-y-2.5`}>
                       <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                        <span className="font-bold text-slate-800">{col.label}</span>
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
+                        <span className="font-semibold text-slate-800">{col.label}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold">
                           {colItems.length}
                         </span>
                       </div>
@@ -445,11 +445,11 @@ export default function TasksChecklistsView({
                           <div key={t.id} className="p-3 border border-slate-200 rounded bg-slate-50/40 space-y-1.5">
                             <div className="flex items-start justify-between gap-2">
                               <span className="font-semibold text-slate-800">{t.title}</span>
-                              <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${PRIORITY_BADGE[t.priority] || PRIORITY_BADGE.MEDIUM}`}>
+                              <span className={`px-1.5 py-0.5 rounded text-[11px] font-semibold border ${PRIORITY_BADGE[t.priority] || PRIORITY_BADGE.MEDIUM}`}>
                                 {t.priority}
                               </span>
                             </div>
-                            <div className="text-[10px] text-slate-500 flex items-center justify-between">
+                            <div className="text-[11px] text-slate-500 flex items-center justify-between">
                               <span>{t.assigneeName}</span>
                               <span className="font-mono">{t.dueDate}</span>
                             </div>
@@ -458,7 +458,7 @@ export default function TasksChecklistsView({
                                 <button
                                   type="button"
                                   onClick={() => handleUpdateStatus(t.id, 'IN_PROGRESS')}
-                                  className="px-2 py-0.5 bg-blue-50 text-[#0088ff] rounded text-[10px] font-semibold"
+                                  className="px-2 py-0.5 bg-blue-50 text-[#0088ff] rounded text-[11px] font-semibold"
                                 >
                                   In Progress
                                 </button>
@@ -467,7 +467,7 @@ export default function TasksChecklistsView({
                                 <button
                                   type="button"
                                   onClick={() => handleUpdateStatus(t.id, 'DONE')}
-                                  className="px-2 py-0.5 bg-emerald-600 text-white rounded text-[10px] font-semibold"
+                                  className="px-2 py-0.5 bg-emerald-600 text-white rounded text-[11px] font-semibold"
                                 >
                                   Done
                                 </button>
@@ -493,15 +493,15 @@ export default function TasksChecklistsView({
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#0088ff]">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#0088ff]">
                           {chk.stage}
                         </span>
-                        <h4 className="font-bold text-slate-800 text-xs mt-0.5">{chk.title}</h4>
-                        <div className="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5">
+                        <h4 className="font-semibold text-slate-800 text-xs mt-0.5">{chk.title}</h4>
+                        <div className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
                           <Users size={11} /> Owner: {chk.owner}
                         </div>
                       </div>
-                      <span className="px-2 py-0.5 rounded-full bg-blue-50 text-[#0088ff] font-mono font-bold text-[10px]">
+                      <span className="px-2 py-0.5 rounded-full bg-blue-50 text-[#0088ff] font-mono font-semibold text-[11px]">
                         {pct}%
                       </span>
                     </div>
@@ -555,7 +555,7 @@ export default function TasksChecklistsView({
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden">
             <div className="bg-[#191f3a] text-white px-5 py-3.5 flex items-center justify-between">
-              <h3 className="text-xs font-bold flex items-center gap-2">
+              <h3 className="text-xs font-semibold flex items-center gap-2">
                 <CheckCircle size={15} className="text-[#0088ff]" />
                 <span>Add Operational Task</span>
               </h3>
@@ -563,7 +563,7 @@ export default function TasksChecklistsView({
                 <X size={16} />
               </button>
             </div>
-            <form onSubmit={handleCreateTask} className="p-5 space-y-3 text-xs">
+            <form onSubmit={handleCreateTask} className="p-5 space-y-3 text-[13px]">
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Task Title *</label>
                 <input

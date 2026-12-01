@@ -38,19 +38,39 @@ const MORE_SERVICES = [
 export default function Sidebar({
   activeTab,
   setActiveTab,
+  currentUser,
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [pinnedDynamicId, setPinnedDynamicId] = useState('performance');
   const flyoutRef = useRef(null);
 
+  const userPermissions = new Set(currentUser?.permissions || []);
+  const userRoleSet = new Set((currentUser?.roles || []).map((r) => String(r).toLowerCase()));
+  const canOpenPreferences =
+    userPermissions.has('org.manage') ||
+    userPermissions.has('config.manage') ||
+    userPermissions.has('users.manage') ||
+    userRoleSet.has('managing_partner') ||
+    userRoleSet.has('head_of_hr') ||
+    userRoleSet.has('operations_director') ||
+    userRoleSet.has('system_admin');
+  const availableServices = MORE_SERVICES.filter((s) => {
+    if (s.id === 'admin') {
+      return userPermissions.has('documents.view');
+    }
+    return true;
+  });
+
   // Update dynamic 4th rail slot whenever user navigates to one of the More services
   useEffect(() => {
-    const found = MORE_SERVICES.find((s) => s.id === activeTab && s.id !== 'inbox');
+    const found = availableServices.find((s) => s.id === activeTab && s.id !== 'inbox');
     if (found) {
       setPinnedDynamicId(found.id);
+    } else if (pinnedDynamicId === 'admin' && !userPermissions.has('documents.view')) {
+      setPinnedDynamicId('performance');
     }
-  }, [activeTab]);
+  }, [activeTab, availableServices, userPermissions, pinnedDynamicId]);
 
   useEffect(() => {
     function handleOutside(e) {
@@ -65,10 +85,10 @@ export default function Sidebar({
   }, [moreOpen]);
 
   const dynamicService =
-    MORE_SERVICES.find((s) => s.id === pinnedDynamicId) ||
-    MORE_SERVICES.find((s) => s.id === 'performance');
+    availableServices.find((s) => s.id === pinnedDynamicId) ||
+    availableServices.find((s) => s.id === 'performance');
 
-  const filteredMore = MORE_SERVICES.filter((s) =>
+  const filteredMore = availableServices.filter((s) =>
     s.label.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
@@ -121,7 +141,7 @@ export default function Sidebar({
               }`}
             >
               <IconComponent size={19} strokeWidth={1.8} />
-              <span className="text-[10px] font-medium leading-tight text-center truncate w-full">
+              <span className="text-[11px] font-medium leading-[1.3] text-center truncate w-full">
                 {item.label}
               </span>
             </button>
@@ -139,7 +159,7 @@ export default function Sidebar({
           }`}
         >
           <MoreHorizontal size={19} />
-          <span className="text-[10px] font-medium leading-tight">More</span>
+          <span className="text-[11px] font-medium leading-[1.3]">More</span>
         </button>
       </div>
 
@@ -158,7 +178,7 @@ export default function Sidebar({
           }`}
         >
           <Globe size={19} strokeWidth={1.8} />
-          <span className="text-[10px] font-medium leading-tight">Operations</span>
+          <span className="text-[11px] font-medium leading-[1.3]">Operations</span>
         </button>
 
         <button
@@ -174,7 +194,7 @@ export default function Sidebar({
           }`}
         >
           <PieChart size={19} strokeWidth={1.8} />
-          <span className="text-[10px] font-medium leading-tight">Reports</span>
+          <span className="text-[11px] font-medium leading-[1.3]">Reports</span>
         </button>
       </div>
 
@@ -197,17 +217,19 @@ export default function Sidebar({
 
           <div className="px-3.5 py-2 flex items-center justify-between bg-slate-50/60 border-b border-slate-100">
             <span className="text-[11px] font-semibold text-slate-600">More Services</span>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('hardening', 'orgsettings');
-                setMoreOpen(false);
-              }}
-              className="inline-flex items-center gap-1 text-[11px] text-[#0088ff] hover:underline font-medium"
-            >
-              <Sliders size={12} />
-              <span>Preferences</span>
-            </button>
+            {canOpenPreferences && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('hardening', 'manageservice');
+                  setMoreOpen(false);
+                }}
+                className="inline-flex items-center gap-1 text-[11px] text-[#0088ff] hover:underline font-medium"
+              >
+                <Sliders size={12} />
+                <span>Manage Service</span>
+              </button>
+            )}
           </div>
 
           <div className="max-h-[370px] overflow-y-auto divide-y divide-slate-100">
@@ -224,7 +246,7 @@ export default function Sidebar({
                     setMoreOpen(false);
                     setSearchQuery('');
                   }}
-                  className={`w-full px-4 py-2.5 flex items-center gap-3 text-left text-xs transition-colors ${
+                  className={`w-full px-4 py-2.5 flex items-center gap-3 text-left text-[13px] leading-[1.4] transition-colors ${
                     isCurr
                       ? 'bg-blue-50/70 text-[#0088ff] font-semibold'
                       : 'text-slate-700 hover:bg-slate-50 font-medium'

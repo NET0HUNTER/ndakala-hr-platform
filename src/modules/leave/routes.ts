@@ -186,6 +186,71 @@ export function createLeaveRouter(deps: AppDeps): Router {
     },
   });
 
+  // 3b. Update Existing Leave Policy / Type (Configuration & Statutory Compliance)
+  registerRoute(router, deps, {
+    method: 'put',
+    path: '/leave/types/:id',
+    auth: { permission: 'leave.config' },
+    params: z.object({ id: z.string().uuid() }),
+    body: z.object({
+      name: z.string().min(2).max(100).optional(),
+      description: z.string().max(500).optional().nullable(),
+      category: z.enum(['STATUTORY', 'COMPANY_ENHANCED', 'OPERATIONAL']).optional(),
+      isPaid: z.boolean().optional(),
+      requiresEvidence: z.boolean().optional(),
+      evidenceType: z.string().max(50).optional().nullable(),
+      minServiceMonthsRequired: z.number().int().min(0).max(60).optional().nullable(),
+      noticeDaysRequired: z.number().int().min(0).max(90).optional().nullable(),
+      handoverRequired: z.boolean().optional(),
+      maxConsecutiveDays: z.number().int().min(1).max(365).optional().nullable(),
+      allowHalfDay: z.boolean().optional(),
+      negativeBalancePolicy: z.enum(['PROHIBITED', 'ALLOWED_WITH_LIMIT']).optional(),
+      maxNegativeBalanceDays: z.number().min(0).max(30).optional(),
+      accrualMethod: z.enum(['MONTHLY_ACCRUAL', 'ANNUAL_FRONTLOAD', 'SERVICE_TIERED', 'NONE']).optional(),
+      statutoryFloorDays: z.number().min(0).max(365).optional().nullable(),
+      defaultEntitlementDays: z.number().min(0).max(365).optional().nullable(),
+      allowCarryForward: z.boolean().optional(),
+      maxCarryForwardDays: z.number().min(0).max(60).optional().nullable(),
+      carryForwardExpiryMonths: z.number().int().min(1).max(24).optional().nullable(),
+      allowEncashment: z.boolean().optional(),
+      decisionReference: z.string().max(100).optional().nullable(),
+    }),
+    handler: async ({ params, body, auth, req, deps }) => {
+      const existing = await deps.prisma.leaveType.findUnique({ where: { id: params.id } });
+      if (!existing) throw notFound('LeaveType', params.id);
+
+      // Check Kenya statutory floor compliance
+      const floor = body.statutoryFloorDays ?? existing.statutoryFloorDays;
+      const entitlement = body.defaultEntitlementDays ?? existing.defaultEntitlementDays;
+      if (floor !== null && floor !== undefined && entitlement !== null && entitlement !== undefined) {
+        if (entitlement < floor) {
+          throw validation(
+            `Statutory floor violation: Configured entitlement (${entitlement} days) cannot be lower than the Kenya statutory floor (${floor} days).`,
+          );
+        }
+      }
+
+      const updated = await deps.prisma.leaveType.update({
+        where: { id: params.id },
+        data: {
+          ...body,
+          updatedAt: new Date(),
+        },
+      });
+
+      await writeAudit(deps.prisma, auditCtx(auth, req), {
+        action: 'LEAVE_TYPE_UPDATED',
+        targetType: 'LeaveType',
+        targetId: updated.id,
+        outcome: 'SUCCESS',
+        before: existing,
+        after: updated,
+      });
+
+      return updated;
+    },
+  });
+
   // 4. Public Holidays List & Setup
   registerRoute(router, deps, {
     method: 'get',
@@ -238,6 +303,29 @@ export function createLeaveRouter(deps: AppDeps): Router {
       });
 
       return holiday;
+    },
+  });
+
+  registerRoute(router, deps, {
+    method: 'delete',
+    path: '/leave/holidays/:id',
+    auth: { permission: 'leave.manage' },
+    params: z.object({ id: z.string().uuid() }),
+    handler: async ({ params, auth, req, deps }) => {
+      const existing = await deps.prisma.publicHoliday.findUnique({ where: { id: params.id } });
+      if (!existing) throw notFound('PublicHoliday', params.id);
+
+      await deps.prisma.publicHoliday.delete({ where: { id: params.id } });
+
+      await writeAudit(deps.prisma, auditCtx(auth, req), {
+        action: 'PUBLIC_HOLIDAY_DELETED',
+        targetType: 'PublicHoliday',
+        targetId: params.id,
+        outcome: 'SUCCESS',
+        before: existing,
+      });
+
+      return { success: true, deletedId: params.id };
     },
   });
 
@@ -486,6 +574,22 @@ export function createLeaveRouter(deps: AppDeps): Router {
       const visibility = isMedical ? 'MEDICAL_RESTRICTED' : 'HR_EMPLOYEE_MANAGER';
       const securityClassification = isMedical ? 'RESTRICTED' : 'CONFIDENTIAL';
 
+      const targetEmp = await deps.prisma.employee.findUnique({
+        where: { id: targetEmpId },
+        select: { id: true, employeeNumber: true },
+      });
+
+      const { resolveEmployeeBlueprintFolder } = await import('../documents/folderBlueprint.js');
+      const { dualWriteToSharePointIfEnabled } = await import('../documents/service.js');
+      const { resolveSharePointFolderForCategory } = await import('../m365/client.js');
+
+      const medFolder = await resolveEmployeeBlueprintFolder(
+        deps.prisma,
+        targetEmpId,
+        'medical-leave-evidence',
+        auth.userId,
+      ).catch(() => null);
+
       const docRecord = await deps.prisma.documentRecord.create({
         data: {
           fileName: body.fileName,
@@ -494,9 +598,13 @@ export function createLeaveRouter(deps: AppDeps): Router {
           storageKey,
           storagePath,
           checksumSha256,
-          category: 'COMPLIANCE',
+          category: 'EMPLOYEE',
           securityClassification,
+          folderId: medFolder?.id || null,
+          shareScope: 'EMPLOYEE',
           uploadedById: auth.userId,
+          updatedById: auth.userId,
+          lastAccessedAt: new Date(),
         },
       });
 
@@ -510,6 +618,27 @@ export function createLeaveRouter(deps: AppDeps): Router {
           notes: body.notes || `Leave evidence (${body.evidenceType || 'SUPPORTING'})`,
         },
       });
+
+      const spFolder = resolveSharePointFolderForCategory(
+        isMedical ? 'MEDICAL' : 'EMPLOYEE',
+        medFolder?.name || '04 - Medical & Leave Evidence',
+        targetEmp?.employeeNumber || null,
+        { subFolderName: medFolder?.name || '04 - Medical & Leave Evidence', isRestrictedVault: isMedical },
+      );
+      await dualWriteToSharePointIfEnabled(
+        deps.prisma,
+        docRecord.id,
+        buffer,
+        spFolder,
+        body.fileName,
+        body.mimeType,
+        {
+          category: isMedical ? 'MEDICAL' : 'EMPLOYEE',
+          securityClassification,
+          visibility,
+          libraryKey: isMedical ? 'restricted' : 'employee',
+        },
+      );
 
       await writeAudit(deps.prisma, auditCtx(auth, req), {
         action: 'LEAVE_EVIDENCE_UPLOADED',
@@ -1062,6 +1191,196 @@ export function createLeaveRouter(deps: AppDeps): Router {
       });
 
       return updated;
+    },
+  });
+
+  // 17. Zoho People Parity: Customize Balance (Admin direct balance adjustment with reason)
+  registerRoute(router, deps, {
+    method: 'post',
+    path: '/leave/customize-balance',
+    auth: { permission: 'leave.manage' },
+    body: z.object({
+      employeeId: z.string().uuid(),
+      leaveTypeId: z.string().uuid(),
+      leaveYear: z.number().int().default(new Date().getFullYear()),
+      newBalance: z.number().min(0, 'Balance cannot be negative'),
+      reason: z.string().min(3).max(500),
+    }),
+    handler: async ({ body, auth, req, deps }) => {
+      const existing = await deps.prisma.leaveBalance.findUnique({
+        where: {
+          employeeId_leaveTypeId_leaveYear: {
+            employeeId: body.employeeId,
+            leaveTypeId: body.leaveTypeId,
+            leaveYear: body.leaveYear,
+          },
+        },
+      });
+
+      const currentEffective = existing ? Number(existing.closingBalanceDays) : 0;
+      const diff = body.newBalance - currentEffective;
+
+      if (diff === 0 && existing) {
+        return existing;
+      }
+
+      const result = await deps.prisma.$transaction(async (tx) => {
+        return postLedgerEntry(tx, {
+          employeeId: body.employeeId,
+          leaveTypeId: body.leaveTypeId,
+          leaveYear: body.leaveYear,
+          entryType: 'ADJUSTMENT',
+          amountDays: diff,
+          sourceType: 'MANUAL_ADJUSTMENT',
+          notes: `[Zoho Customize Balance] ${body.reason} (Adjusted from ${currentEffective} to ${body.newBalance})`,
+          actorUserId: auth.userId,
+        });
+      });
+
+      await writeAudit(deps.prisma, auditCtx(auth, req), {
+        action: 'LEAVE_BALANCE_CUSTOMIZED',
+        targetType: 'LeaveBalance',
+        targetId: result.entry.id,
+        outcome: 'SUCCESS',
+        before: { balance: currentEffective },
+        after: { balance: body.newBalance, reason: body.reason, diff },
+      });
+
+      return result.balance;
+    },
+  });
+
+  // 18. Zoho People Parity: Team Availability / On Leave Heatmap
+  registerRoute(router, deps, {
+    method: 'get',
+    path: '/leave/team-availability',
+    auth: 'session',
+    query: z
+      .object({
+        startDate: zDate.optional(),
+        endDate: zDate.optional(),
+        departmentId: z.string().uuid().optional(),
+      })
+      .optional(),
+    handler: async ({ query, auth, deps }) => {
+      const now = new Date();
+      const day = now.getDay();
+      const diffDays = now.getDate() - day + (day === 0 ? -6 : 1);
+      const mon = new Date(now);
+      mon.setDate(diffDays);
+      mon.setHours(0, 0, 0, 0);
+      const sun = new Date(mon);
+      sun.setDate(mon.getDate() + 6);
+      sun.setHours(23, 59, 59, 999);
+
+      const start = query?.startDate ?? mon;
+      const end = query?.endDate ?? sun;
+
+      const overlappingLeaves = await deps.prisma.leaveRequest.findMany({
+        where: {
+          status: 'APPROVED',
+          startDate: { lte: end },
+          endDate: { gte: start },
+          ...(query?.departmentId ? { employee: { departmentId: query.departmentId } } : {}),
+        },
+        include: {
+          employee: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              employeeNumber: true,
+              department: { select: { id: true, name: true } },
+            },
+          },
+          leaveType: {
+            select: {
+              id: true,
+              name: true,
+              code: true,
+              category: true,
+            },
+          },
+        },
+        orderBy: { startDate: 'asc' },
+      });
+
+      return {
+        startDate: start,
+        endDate: end,
+        records: overlappingLeaves,
+      };
+    },
+  });
+
+  // 19. Zoho People Parity: Team Reportees (Direct vs All)
+  registerRoute(router, deps, {
+    method: 'get',
+    path: '/leave/reportees',
+    auth: 'session',
+    query: z
+      .object({
+        scope: z.enum(['direct', 'all']).default('all'),
+      })
+      .optional(),
+    handler: async ({ query, auth, deps }) => {
+      const myEmpId = await getActorEmployeeId(deps.prisma, auth.userId);
+      const isPrivileged = auth.permissions.has('leave.manage') || auth.permissions.has('leave.view_all');
+      const scope = query?.scope ?? 'all';
+
+      let employees: Array<any> = [];
+      if (isPrivileged || !myEmpId) {
+        employees = await deps.prisma.employee.findMany({
+          where: { isActive: true },
+          include: {
+            department: { select: { id: true, name: true } },
+            manager: { select: { id: true, firstName: true, lastName: true } },
+          },
+          orderBy: { firstName: 'asc' },
+        });
+      } else {
+        if (scope === 'direct') {
+          employees = await deps.prisma.employee.findMany({
+            where: { managerId: myEmpId, isActive: true },
+            include: {
+              department: { select: { id: true, name: true } },
+              manager: { select: { id: true, firstName: true, lastName: true } },
+            },
+            orderBy: { firstName: 'asc' },
+          });
+        } else {
+          const teamIds = await getReportingLineIds(deps.prisma, myEmpId);
+          employees = await deps.prisma.employee.findMany({
+            where: { id: { in: Array.from(teamIds) }, isActive: true },
+            include: {
+              department: { select: { id: true, name: true } },
+              manager: { select: { id: true, firstName: true, lastName: true } },
+            },
+            orderBy: { firstName: 'asc' },
+          });
+        }
+      }
+
+      const currentYear = new Date().getFullYear();
+      const empIds = employees.map((e) => e.id);
+      const balances = await deps.prisma.leaveBalance.findMany({
+        where: { employeeId: { in: empIds }, leaveYear: currentYear },
+        select: { employeeId: true, takenDays: true, closingBalanceDays: true },
+      });
+
+      const usedMap = new Map<string, number>();
+      const balMap = new Map<string, number>();
+      for (const b of balances) {
+        usedMap.set(b.employeeId, (usedMap.get(b.employeeId) || 0) + Number(b.takenDays));
+        balMap.set(b.employeeId, (balMap.get(b.employeeId) || 0) + Number(b.closingBalanceDays));
+      }
+
+      return employees.map((e) => ({
+        ...e,
+        leaveBookedThisYear: usedMap.get(e.id) || 0,
+        totalBalance: balMap.get(e.id) || 0,
+        shift: 'General Shift (08:30 - 17:30)',
+      }));
     },
   });
 

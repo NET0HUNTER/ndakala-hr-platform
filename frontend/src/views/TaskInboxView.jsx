@@ -210,17 +210,17 @@ export default function TaskInboxView({
                   <>
                     <span
                       className={`text-xs font-medium inline-flex items-center justify-center ${
-                        isToday ? 'bg-[#0088ff] text-white w-6 h-6 rounded font-bold' : 'text-slate-600'
+                        isToday ? 'bg-[#0088ff] text-white w-6 h-6 rounded font-semibold' : 'text-slate-600'
                       }`}
                     >
                       {dayNum}
                     </span>
                     <div className="mt-1 space-y-0.5">
                       {dayHol && (
-                        <div className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 truncate">{dayHol.name}</div>
+                        <div className="text-[11px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 truncate">{dayHol.name}</div>
                       )}
                       {dayReqs.slice(0, 2).map((dr) => (
-                        <div key={dr.id} className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-[#0088ff] truncate">
+                        <div key={dr.id} className="text-[11px] px-1.5 py-0.5 rounded bg-blue-50 text-[#0088ff] truncate">
                           {dr.employee?.firstName || 'Leave'} • {dr.status}
                         </div>
                       ))}
@@ -386,7 +386,7 @@ export default function TaskInboxView({
       )}
 
       {/* Main Content */}
-      <div className="flex-1 overflow-y-auto px-5 pb-6 text-xs">
+      <div className="flex-1 overflow-y-auto px-5 pb-6 text-[13px]">
         {topContextTab === 'holidays' ? (
           <div className="bg-white rounded-md border border-slate-200 p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -503,13 +503,13 @@ export default function TaskInboxView({
                         <td className="py-2.5 px-3 font-medium text-slate-800">
                           <div>{req.employee ? `${req.employee.firstName} ${req.employee.lastName}` : req.employeeId}</div>
                           {req.employee?.employeeNumber && (
-                            <div className="text-[10px] text-slate-400">{req.employee.employeeNumber}</div>
+                            <div className="text-[11px] text-slate-400">{req.employee.employeeNumber}</div>
                           )}
                         </td>
                         <td className="py-2.5 px-3 text-slate-700">
                           <div>{req.leaveType?.name || req.leaveTypeCode || 'Annual Leave'}</div>
                           {req.isHalfDay && (
-                            <div className="text-[10px] text-blue-600 font-medium">
+                            <div className="text-[11px] text-blue-600 font-medium">
                               Half-Day ({req.halfDayType || 'PART'})
                             </div>
                           )}
@@ -545,7 +545,7 @@ export default function TaskInboxView({
                             </button>
                           )}
                           {(req.rejectionReason || req.cancellationReason) && (
-                            <div className="text-[10px] text-rose-600">
+                            <div className="text-[11px] text-rose-600">
                               Note: {req.rejectionReason || req.cancellationReason}
                             </div>
                           )}
@@ -1059,7 +1059,7 @@ export default function TaskInboxView({
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
                         lt.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
                       }`}>{lt.isActive ? 'ACTIVE' : 'DRAFT (PENDING CHECKER)'}</span>
                       {!lt.isActive && canApproveConfig && lt.createdById !== currentUser?.id && (

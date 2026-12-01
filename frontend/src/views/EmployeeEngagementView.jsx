@@ -110,7 +110,7 @@ export default function EmployeeEngagementView({
   const estimatedEnps = totalResponses > 0 ? Math.round(((overallAvg - 3) / 2) * 100) : 0;
 
   return (
-    <div className="flex flex-col h-full bg-[#edf1f7] overflow-hidden text-xs">
+    <div className="flex flex-col h-full bg-[#edf1f7] overflow-hidden text-[13px]">
       {/* Sub-Tab Bar */}
       <div className="h-[44px] bg-white border-b border-slate-200 px-5 flex items-center justify-between flex-shrink-0">
         <div className="flex items-center space-x-6 h-full">
@@ -154,26 +154,26 @@ export default function EmployeeEngagementView({
         {/* eNPS & Engagement KPI Strip */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="bg-white rounded-md border border-slate-200 p-4">
-            <div className="text-[10px] font-bold uppercase text-slate-400">Firm eNPS Score</div>
-            <div className={`text-lg font-bold mt-1 ${estimatedEnps >= 30 ? 'text-emerald-600' : estimatedEnps >= 0 ? 'text-[#0088ff]' : 'text-rose-600'}`}>
+            <div className="text-[11px] font-semibold uppercase text-slate-400">Firm eNPS Score</div>
+            <div className={`text-lg font-semibold mt-1 ${estimatedEnps >= 30 ? 'text-emerald-600' : estimatedEnps >= 0 ? 'text-[#0088ff]' : 'text-rose-600'}`}>
               {estimatedEnps >= 0 ? `+${estimatedEnps}` : estimatedEnps}
             </div>
-            <div className="text-[10px] text-slate-400">Range: -100 to +100</div>
+            <div className="text-[11px] text-slate-400">Range: -100 to +100</div>
           </div>
           <div className="bg-white rounded-md border border-slate-200 p-4">
-            <div className="text-[10px] font-bold uppercase text-slate-400">Avg Satisfaction</div>
-            <div className="text-lg font-bold text-slate-800 mt-1">{overallAvg.toFixed(1)} / 5.0</div>
-            <div className="text-[10px] text-slate-400">Weighted across active polls</div>
+            <div className="text-[11px] font-semibold uppercase text-slate-400">Avg Satisfaction</div>
+            <div className="text-lg font-semibold text-slate-800 mt-1">{overallAvg.toFixed(1)} / 5.0</div>
+            <div className="text-[11px] text-slate-400">Weighted across active polls</div>
           </div>
           <div className="bg-white rounded-md border border-slate-200 p-4">
-            <div className="text-[10px] font-bold uppercase text-slate-400">Total Responses</div>
-            <div className="text-lg font-bold text-[#0088ff] mt-1">{totalResponses}</div>
-            <div className="text-[10px] text-slate-400">Privacy-safe anonymous collection</div>
+            <div className="text-[11px] font-semibold uppercase text-slate-400">Total Responses</div>
+            <div className="text-lg font-semibold text-[#0088ff] mt-1">{totalResponses}</div>
+            <div className="text-[11px] text-slate-400">Privacy-safe anonymous collection</div>
           </div>
           <div className="bg-white rounded-md border border-slate-200 p-4">
-            <div className="text-[10px] font-bold uppercase text-slate-400">Active Surveys</div>
-            <div className="text-lg font-bold text-slate-800 mt-1">{surveys.length}</div>
-            <div className="text-[10px] text-slate-400">Pulse &amp; quarterly engagement</div>
+            <div className="text-[11px] font-semibold uppercase text-slate-400">Active Surveys</div>
+            <div className="text-lg font-semibold text-slate-800 mt-1">{surveys.length}</div>
+            <div className="text-[11px] text-slate-400">Pulse &amp; quarterly engagement</div>
           </div>
         </div>
 
@@ -196,16 +196,16 @@ export default function EmployeeEngagementView({
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2">
-                        <h4 className="font-bold text-slate-800 text-xs">{sv.title}</h4>
+                        <h4 className="font-semibold text-slate-800 text-xs">{sv.title}</h4>
                         {sv.anonymous && (
-                          <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">
+                          <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-semibold">
                             Anonymous
                           </span>
                         )}
                       </div>
                       <p className="text-[11px] text-slate-500 mt-1">{sv.description}</p>
                     </div>
-                    <span className="text-[10px] font-mono text-slate-400 whitespace-nowrap">
+                    <span className="text-[11px] font-mono text-slate-400 whitespace-nowrap">
                       Closes: {sv.closingDate}
                     </span>
                   </div>
@@ -217,7 +217,7 @@ export default function EmployeeEngagementView({
                         <Users size={12} className="text-[#0088ff]" />
                         <span>{sv.responseCount || 0} Responses</span>
                       </span>
-                      <span className="font-mono font-bold text-[#0088ff]">
+                      <span className="font-mono font-semibold text-[#0088ff]">
                         Avg: {Number(sv.avgRating || 0).toFixed(1)} / 5.0
                       </span>
                     </div>
@@ -291,12 +291,12 @@ export default function EmployeeEngagementView({
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden">
             <div className="bg-[#191f3a] text-white px-5 py-3.5 flex items-center justify-between">
-              <h3 className="text-xs font-bold">Launch Employee Pulse Survey</h3>
+              <h3 className="text-xs font-semibold">Launch Employee Pulse Survey</h3>
               <button type="button" onClick={() => setLaunchModalOpen(false)} className="text-slate-400 hover:text-white">
                 <X size={16} />
               </button>
             </div>
-            <form onSubmit={handleLaunchSurvey} className="p-5 space-y-3 text-xs">
+            <form onSubmit={handleLaunchSurvey} className="p-5 space-y-3 text-[13px]">
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Survey Title *</label>
                 <input

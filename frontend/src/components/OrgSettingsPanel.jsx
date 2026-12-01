@@ -263,6 +263,21 @@ export default function OrgSettingsPanel({
     }
   };
 
+  const handleUpdatePolicyField = async (key, value) => {
+    const next = { ...orgPolicyToggles, [key]: value };
+    setOrgPolicyToggles(next);
+    try {
+      await apiPut('/api/v1/workspace/ui-config', {
+        key: 'ORG_POLICY_TOGGLES',
+        scope: 'ORG',
+        value: next,
+      });
+      toast('Organization policy updated.');
+    } catch (err) {
+      toast(err.message || 'Could not persist policy setting', 'warning');
+    }
+  };
+
   const handleCreateLocation = async (e) => {
     e.preventDefault();
     try {
@@ -469,7 +484,7 @@ export default function OrgSettingsPanel({
         })}
 
         <div className="pt-3 mt-3 border-t border-slate-200 space-y-0.5">
-          <p className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <p className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             Enterprise Security & Admin
           </p>
           {ENTERPRISE_ADMIN_TABS.map((t) => {
@@ -493,7 +508,7 @@ export default function OrgSettingsPanel({
       </div>
 
       {/* Right Content Canvas */}
-      <div className="flex-1 overflow-y-auto p-5 text-xs">
+      <div className="flex-1 overflow-y-auto p-5 text-[13px]">
         {/* TAB 1: ORGANIZATION DETAILS */}
         {orgTab === 'details' && (
           <div className="bg-white rounded-md border border-slate-200 p-6 max-w-4xl">
@@ -520,8 +535,8 @@ export default function OrgSettingsPanel({
                       <path d="M11 27c0-3.8 3.1-6.5 7-6.5s7 2.7 7 6.5" stroke="#42a5f5" strokeWidth="3.2" strokeLinecap="round" fill="none" />
                     </svg>
                     <div className="text-left leading-tight">
-                      <p className="text-xs font-bold text-slate-700">Ndakala</p>
-                      <p className="text-base font-extrabold text-slate-900">{customLogoText || 'People'}</p>
+                      <p className="text-xs font-semibold text-slate-700">Ndakala</p>
+                      <p className="text-base font-semibold text-slate-900">{customLogoText || 'People'}</p>
                     </div>
                     <div className="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded">
                       <span className="px-3 py-1 bg-[#0088ff] text-white rounded text-xs flex items-center gap-1">
@@ -769,6 +784,62 @@ export default function OrgSettingsPanel({
                 </div>
               ))}
             </div>
+
+            <div className="bg-white rounded-md border border-slate-200 p-6 space-y-4">
+              <h4 className="font-semibold text-slate-800 pb-2 border-b border-slate-100">
+                Locale & Display format
+              </h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                <div>
+                  <label className="block text-slate-600 font-medium mb-1">Time zone</label>
+                  <select
+                    value={orgPolicyToggles.timeZone || 'Africa/Nairobi'}
+                    onChange={(e) => handleUpdatePolicyField('timeZone', e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded bg-white text-slate-800"
+                  >
+                    <option value="Africa/Nairobi">(GMT +3:00) East Africa Time (Africa/Nairobi)</option>
+                    <option value="Africa/Johannesburg">(GMT +2:00) South Africa Standard Time</option>
+                    <option value="UTC">(GMT +0:00) Coordinated Universal Time (UTC)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-medium mb-1">Time format</label>
+                  <select
+                    value={orgPolicyToggles.timeFormat || '12-Hour'}
+                    onChange={(e) => handleUpdatePolicyField('timeFormat', e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded bg-white text-slate-800"
+                  >
+                    <option value="12-Hour">12 - Hour(s)</option>
+                    <option value="24-Hour">24 - Hour(s)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-medium mb-1">Date format</label>
+                  <select
+                    value={orgPolicyToggles.dateFormat || 'dd-MMM-yyyy'}
+                    onChange={(e) => handleUpdatePolicyField('dateFormat', e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded bg-white text-slate-800"
+                  >
+                    <option value="dd-MMM-yyyy">dd-MMM-yyyy</option>
+                    <option value="yyyy-MM-dd">yyyy-MM-dd</option>
+                    <option value="dd/MM/yyyy">dd/MM/yyyy</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-medium mb-1">Recycle bin retention (months)</label>
+                  <select
+                    value={String(orgPolicyToggles.recycleBinMonths || '3')}
+                    onChange={(e) => handleUpdatePolicyField('recycleBinMonths', Number(e.target.value))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded bg-white text-slate-800"
+                  >
+                    <option value="1">1 Month</option>
+                    <option value="3">3 Months</option>
+                    <option value="6">6 Months</option>
+                    <option value="12">12 Months</option>
+                  </select>
+                </div>
+              </div>
+            </div>
           </div>
         )}
 
@@ -890,7 +961,7 @@ export default function OrgSettingsPanel({
                       <td className="py-3 px-5 text-slate-500">{l.timezone}</td>
                       <td className="py-3 px-5">
                         {l.isHeadOffice ? (
-                          <span className="px-2 py-0.5 bg-blue-50 text-[#0088ff] rounded text-[10px] font-semibold">Head Office</span>
+                          <span className="px-2 py-0.5 bg-blue-50 text-[#0088ff] rounded text-[11px] font-semibold">Head Office</span>
                         ) : 'Branch'}
                       </td>
                     </tr>
@@ -1267,7 +1338,7 @@ export default function OrgSettingsPanel({
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
                   <label className="text-[11px] font-medium text-slate-700">Department Code</label>
-                  <span className="px-1.5 py-0.5 rounded bg-blue-50 text-[#0088ff] font-semibold text-[10px]">
+                  <span className="px-1.5 py-0.5 rounded bg-blue-50 text-[#0088ff] font-semibold text-[11px]">
                     AUTO-GENERATED
                   </span>
                 </div>

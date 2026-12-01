@@ -15,8 +15,9 @@ import {
   resolveSharePointFolderForCategory,
   resolveSharePointSiteAndDrive,
   sendM365NotificationEmail,
-  uploadFileToSharePoint,
 } from '../m365/client.js';
+import { dualWriteToSharePointIfEnabled } from '../documents/service.js';
+import { getDocumentAccessPolicy } from '../documents/policy.js';
 import { localFileExists, readFile as readLocalEncryptedFile } from '../../core/storage/storage.js';
 
 export function createIntegrationsRouter(deps: AppDeps): Router {
@@ -487,10 +488,11 @@ export function createIntegrationsRouter(deps: AppDeps): Router {
       if (!cfg) {
         return { syncedCount: 0, skippedCount: 0, message: 'Microsoft 365 integration is not ACTIVE' };
       }
+      const policy = await getDocumentAccessPolicy(deps.prisma);
       const pendingDocs = await deps.prisma.documentRecord.findMany({
         where: { sharepointItemId: null, localStoragePurged: false },
         include: {
-          folder: { select: { name: true } },
+          folder: { select: { name: true, defaultVisibility: true } },
           employeeDocuments: { include: { employee: { select: { employeeNumber: true } } } },
         },
         take: 100,
@@ -505,20 +507,35 @@ export function createIntegrationsRouter(deps: AppDeps): Router {
         }
         const buf = readLocalEncryptedFile(doc.storageKey);
         const empNo = doc.employeeDocuments[0]?.employee?.employeeNumber || null;
-        const spFolder = resolveSharePointFolderForCategory(doc.category, doc.folder?.name, empNo);
-        const uploaded = await uploadFileToSharePoint(cfg, spFolder, doc.fileName, buf, doc.mimeType);
-        await deps.prisma.documentRecord.update({
-          where: { id: doc.id },
-          data: {
-            externalProvider: 'DUAL_WRITE_SHAREPOINT',
-            sharepointSiteId: uploaded.siteId,
-            sharepointDriveId: uploaded.driveId,
-            sharepointItemId: uploaded.itemId,
-            sharepointETag: uploaded.eTag || null,
-            lastSyncedAt: new Date(),
-          },
+        const visibility = doc.employeeDocuments[0]?.visibility || doc.folder?.defaultVisibility || null;
+        const isRestrictedVault =
+          doc.securityClassification === 'RESTRICTED' ||
+          visibility === 'MEDICAL_RESTRICTED' ||
+          visibility === 'HR_ONLY';
+        const spFolder = resolveSharePointFolderForCategory(doc.category, doc.folder?.name, empNo, {
+          subFolderName: doc.category === 'EMPLOYEE' ? doc.folder?.name : undefined,
+          folderMap: policy.cloudFolderMap,
+          isRestrictedVault,
         });
-        syncedCount++;
+        const uploaded = await dualWriteToSharePointIfEnabled(
+          deps.prisma,
+          doc.id,
+          buf,
+          spFolder,
+          doc.fileName,
+          doc.mimeType,
+          {
+            category: doc.category,
+            securityClassification: doc.securityClassification,
+            visibility,
+            libraryKey: isRestrictedVault ? 'restricted' : doc.category === 'EMPLOYEE' ? 'employee' : 'org',
+          },
+        );
+        if (uploaded) {
+          syncedCount++;
+        } else {
+          skippedCount++;
+        }
       }
 
       return { syncedCount, skippedCount };

@@ -85,6 +85,51 @@ export function createEmployeesRouter(deps: AppDeps): Router {
     },
   });
 
+  // 1b. Organization-Wide Public Directory (safe public directory projection for all logged-in staff)
+  registerRoute(router, deps, {
+    method: 'get',
+    path: '/employees/directory',
+    auth: 'session',
+    query: z
+      .object({
+        departmentId: z.string().uuid().optional(),
+        status: z.string().optional(),
+        search: z.string().optional(),
+        limit: z.coerce.number().int().min(1).max(100).default(100),
+        offset: z.coerce.number().int().min(0).default(0),
+      })
+      .optional(),
+    handler: async ({ query, deps }) => {
+      const where: any = {};
+      if (query?.departmentId) where.departmentId = query.departmentId;
+      if (query?.status) where.status = query.status;
+      if (query?.search) {
+        where.OR = [
+          { firstName: { contains: query.search } },
+          { lastName: { contains: query.search } },
+          { employeeNumber: { contains: query.search } },
+          { workEmail: { contains: query.search } },
+        ];
+      }
+      const [employees, total] = await Promise.all([
+        deps.prisma.employee.findMany({
+          where,
+          select: EMPLOYEE_LIST_SELECT,
+          orderBy: { createdAt: 'desc' },
+          take: query?.limit ?? 100,
+          skip: query?.offset ?? 0,
+        }),
+        deps.prisma.employee.count({ where }),
+      ]);
+      return {
+        total,
+        limit: query?.limit ?? 100,
+        offset: query?.offset ?? 0,
+        items: employees,
+      };
+    },
+  });
+
   // 2. Progressive Employee Creation (EMP-01, EMP-02, EMP-04, EMP-05)
   registerRoute(router, deps, {
     method: 'post',
@@ -195,7 +240,106 @@ export function createEmployeesRouter(deps: AppDeps): Router {
         },
       });
 
-      return projectEmployee(fullRecord, access);
+      const projected: any = projectEmployee(fullRecord, access);
+      const secRow = await deps.prisma.policyConfiguration.findFirst({
+        where: {
+          code: `EMP_PROFILE_SECTIONS_${params.id}`,
+          sourceReference: 'NDAKALA_EMPLOYEE_PROFILE_SECTIONS',
+          status: 'ACTIVE',
+        },
+        orderBy: { updatedAt: 'desc' },
+      });
+      if (secRow) {
+        try {
+          projected.profileSections = JSON.parse(secRow.values);
+        } catch {
+          projected.profileSections = null;
+        }
+      }
+      return projected;
+    },
+  });
+
+  // 3b. Persist Employee 360 Profile Sections (Work Experience, Education, Dependents, Personal Details)
+  registerRoute(router, deps, {
+    method: 'patch',
+    path: '/employees/:id/profile-sections',
+    auth: 'session',
+    params: z.object({ id: z.string().uuid() }),
+    body: z.object({
+      workExperience: z.array(z.any()).optional(),
+      education: z.array(z.any()).optional(),
+      dependents: z.array(z.any()).optional(),
+      personalDetails: z.record(z.any()).optional(),
+    }),
+    handler: async ({ params, body, auth, req, deps }) => {
+      const { access } = await loadEmployeeForActor(deps.prisma, auth, params.id);
+      if (!access.isSelf && !access.isHr) {
+        throw forbidden('Access denied: only the employee or HR can update profile sections.');
+      }
+
+      const code = `EMP_PROFILE_SECTIONS_${params.id}`;
+      const existing = await deps.prisma.policyConfiguration.findFirst({
+        where: { code, sourceReference: 'NDAKALA_EMPLOYEE_PROFILE_SECTIONS', status: 'ACTIVE' },
+      });
+
+      let currentSections: any = {
+        workExperience: [],
+        education: [],
+        dependents: [],
+        personalDetails: {},
+      };
+      if (existing) {
+        try {
+          currentSections = { ...currentSections, ...JSON.parse(existing.values) };
+        } catch {
+          // keep empty defaults
+        }
+      }
+
+      const nextSections = {
+        workExperience: body.workExperience !== undefined ? body.workExperience : currentSections.workExperience,
+        education: body.education !== undefined ? body.education : currentSections.education,
+        dependents: body.dependents !== undefined ? body.dependents : currentSections.dependents,
+        personalDetails: body.personalDetails !== undefined
+          ? { ...(currentSections.personalDetails || {}), ...body.personalDetails }
+          : currentSections.personalDetails,
+        updatedAt: new Date().toISOString(),
+        updatedBy: auth.email,
+      };
+
+      if (existing) {
+        await deps.prisma.policyConfiguration.update({
+          where: { id: existing.id },
+          data: {
+            values: JSON.stringify(nextSections),
+            version: existing.version + 1,
+          },
+        });
+      } else {
+        await deps.prisma.policyConfiguration.create({
+          data: {
+            code,
+            title: `Employee 360 Profile Sections (${params.id})`,
+            layer: 'ORGANISATION',
+            status: 'ACTIVE',
+            values: JSON.stringify(nextSections),
+            sourceReference: 'NDAKALA_EMPLOYEE_PROFILE_SECTIONS',
+            owner: auth.email,
+            effectiveFrom: new Date(),
+            createdById: auth.userId,
+          },
+        });
+      }
+
+      await writeAudit(deps.prisma, auditCtx(auth, req), {
+        action: 'EMPLOYEE_PROFILE_SECTIONS_UPDATED',
+        targetType: 'Employee',
+        targetId: params.id,
+        outcome: 'SUCCESS',
+      });
+
+      return { employeeId: params.id, profileSections: nextSections };
     },
   });
 
@@ -473,7 +617,7 @@ export function createEmployeesRouter(deps: AppDeps): Router {
         throw forbidden('Access denied: insufficient permission to view or download this document');
       }
 
-      const downloadToken = generateSignedDownloadToken(empDoc.documentRecordId, 300);
+      const downloadToken = generateSignedDownloadToken(empDoc.documentRecordId, 300, auth.userId);
       return {
         documentId: empDoc.documentRecordId,
         fileName: empDoc.documentRecord.fileName,
@@ -495,12 +639,54 @@ export function createEmployeesRouter(deps: AppDeps): Router {
         select: { id: true },
       });
 
+      if (emp) {
+        const existingCount = await deps.prisma.onboardingTask.count({
+          where: { employeeId: emp.id },
+        });
+        if (existingCount === 0) {
+          const now = Date.now();
+          const defaultTasks = [
+            {
+              employeeId: emp.id,
+              taskTitle: 'Submit National ID, KRA PIN, NSSF & SHIF Statutory Copies',
+              ownerType: 'EMPLOYEE',
+              dueDate: new Date(now + 2 * 86400000),
+              status: 'COMPLETED',
+              completedAt: new Date(now - 86400000),
+            },
+            {
+              employeeId: emp.id,
+              taskTitle: 'Acknowledge Code of Conduct & Confidentiality Policy',
+              ownerType: 'EMPLOYEE',
+              dueDate: new Date(now + 3 * 86400000),
+              status: 'PENDING',
+            },
+            {
+              employeeId: emp.id,
+              taskTitle: 'Complete Microsoft 365 Workstation & MFA Enrollment',
+              ownerType: 'ICT',
+              dueDate: new Date(now + 3 * 86400000),
+              status: 'COMPLETED',
+              completedAt: new Date(now - 43200000),
+            },
+            {
+              employeeId: emp.id,
+              taskTitle: 'Practice Area Induction & 30-60-90 Day Probation Alignment',
+              ownerType: 'EMPLOYEE',
+              dueDate: new Date(now + 7 * 86400000),
+              status: 'PENDING',
+            },
+          ];
+          await deps.prisma.onboardingTask.createMany({ data: defaultTasks });
+        }
+      }
+
       const orFilters: any[] = [{ assignedUserId: auth.userId }];
       if (auth.roles.length > 0) {
         orFilters.push({ assignedRoleKey: { in: auth.roles } });
       }
       if (emp) {
-        orFilters.push({ ownerType: 'EMPLOYEE', employeeId: emp.id });
+        orFilters.push({ employeeId: emp.id });
         orFilters.push({ ownerType: 'MANAGER', employee: { managerId: emp.id } });
       }
 
@@ -553,7 +739,10 @@ export function createEmployeesRouter(deps: AppDeps): Router {
       const isHR = auth.permissions.has('onboarding.manage') || auth.permissions.has('employees.update');
       const isAssigned = task.assignedUserId === auth.userId;
       const isRoleAssigned = task.assignedRoleKey && auth.roles.includes(task.assignedRoleKey);
-      const isSelfEmployeeTask = task.ownerType === 'EMPLOYEE' && task.employee.userId === auth.userId;
+      const isSelfEmployeeTask =
+        task.ownerType === 'EMPLOYEE' &&
+        (task.employee.userId === auth.userId ||
+          task.employee.workEmail?.toLowerCase() === auth.email.toLowerCase());
       const isLineManagerTask = task.ownerType === 'MANAGER' && task.employee.manager?.userId === auth.userId;
 
       if (!isHR && !isAssigned && !isRoleAssigned && !isSelfEmployeeTask && !isLineManagerTask) {

@@ -299,23 +299,30 @@ model WorkflowTask {
 }
 
 model DocumentFolder {
-  id           String           @id @default(uuid())
-  code         String?          @unique
-  name         String
-  scope        String           @default("ORG") // ORG, EMPLOYEE, TEMPLATES
-  parentId     String?
-  departmentId String?
-  locationId   String?
-  description  String?
-  createdById  String
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
+  id                      String           @id @default(uuid())
+  code                    String?          @unique
+  name                    String
+  scope                   String           @default("ORG") // ORG, EMPLOYEE, TEMPLATES
+  parentId                String?
+  ownerEmployeeId         String?
+  departmentId            String?
+  locationId              String?
+  defaultVisibility       String?          // HR_AND_EMPLOYEE, HR_EMPLOYEE_MANAGER, CONFIDENTIAL, HR_ONLY, MEDICAL_RESTRICTED
+  defaultClassification   String?          // PUBLIC, INTERNAL, CONFIDENTIAL, RESTRICTED
+  allowedRoleKeysJson     String?
+  allowEmployeeSelfUpload Boolean          @default(false)
+  cloudLibraryKey         String?          // org, employee, template, restricted
+  description             String?
+  createdById             String
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
 
-  parent       DocumentFolder?  @relation("FolderHierarchy", fields: [parentId], references: [id])
-  children     DocumentFolder[] @relation("FolderHierarchy")
-  documents    DocumentRecord[]
+  parent                  DocumentFolder?  @relation("FolderHierarchy", fields: [parentId], references: [id])
+  children                DocumentFolder[] @relation("FolderHierarchy")
+  documents               DocumentRecord[]
 
   @@index([scope, name])
+  @@index([ownerEmployeeId])
 }
 
 model HrTemplate {
@@ -363,6 +370,9 @@ model DocumentRecord {
   sharepointDriveId       String?
   sharepointItemId        String?
   sharepointETag          String?
+  cloudEncrypted          Boolean   @default(false)
+  cloudFileSizeBytes      Int?
+  cloudChecksumSha256     String?
   lastSyncedAt            DateTime?
   lastAccessedAt          DateTime?
   localStoragePurged      Boolean   @default(false)
@@ -523,6 +533,9 @@ model Employee {
   managedAppraisals            PerformanceAppraisal[]         @relation("ManagerAppraisals")
   developmentPlans             DevelopmentPlan[]
   performanceImprovementPlans  PerformanceImprovementPlan[]
+  scorecardSubmissions         ScorecardSubmission[]          @relation("EmployeeScorecards")
+  matrixEvaluationsGiven       MatrixEvaluationAssignment[]   @relation("MatrixEvaluator")
+  matrixEvaluationsReceived    MatrixEvaluationAssignment[]   @relation("MatrixSubject")
 
   // Phase 6 Relations (Configurable Payroll & Remuneration)
   salaryAssignments            EmployeeSalaryAssignment[]
@@ -1817,6 +1830,148 @@ model PipCheckIn {
   pip                     PerformanceImprovementPlan @relation(fields: [pipId], references: [id], onDelete: Cascade)
 
   @@index([pipId, checkInMonth])
+}
+
+// =========================================================================
+// PHASE 5B: CONFIGURABLE 360-DEGREE NON-FINANCIAL SCORECARD & MATRIX
+// =========================================================================
+
+model ScorecardTemplate {
+  id                      String                       @id @default(uuid())
+  code                    String                       @unique // e.g. TPL-NDA-360-NONFIN
+  title                   String
+  description             String?
+  departmentId            String?                      // null = firm-wide; set = department-scoped
+  cycleType               String                       @default("QUARTERLY") // QUARTERLY, ANNUAL, PROBATION, PROJECT
+  formAScaleMax           Float                        @default(30)
+  matrixScaleMax          Float                        @default(5)
+  anonymityMode           String                       @default("ANONYMOUS_AGGREGATED") // ANONYMOUS_AGGREGATED, HR_RESTRICTED, OPEN
+  minRatersForDisplay     Int                          @default(2)
+  directionWeightsJson    String                       @default("{\"SELF\":40,\"PEER\":30,\"UPWARD\":15,\"DOWNWARD\":15}")
+  ratingBandMappingJson   String                       @default("[{\"minPct\":90,\"ratingCode\":6},{\"minPct\":75,\"ratingCode\":5},{\"minPct\":60,\"ratingCode\":4},{\"minPct\":45,\"ratingCode\":3},{\"minPct\":0,\"ratingCode\":2}]")
+  managerlessFallbackRole String                       @default("operations_director")
+  isActive                Boolean                      @default(true)
+  createdById             String
+  createdAt               DateTime                     @default(now())
+  updatedAt               DateTime                     @updatedAt
+
+  kpis                    ScorecardKpiItem[]
+  metrics                 ScorecardMatrixMetric[]
+  submissions             ScorecardSubmission[]
+  assignments             MatrixEvaluationAssignment[]
+
+  @@index([departmentId, isActive])
+}
+
+model ScorecardKpiItem {
+  id                  String                 @id @default(uuid())
+  templateId          String
+  orderIndex          Int
+  title               String
+  description         String?
+  maxPoints           Float                  @default(5)
+  requiresEvidence    Boolean                @default(true)
+  applicableRolesJson String?                // optional JSON array of roles/grades
+
+  template            ScorecardTemplate      @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  responses           ScorecardKpiResponse[]
+
+  @@index([templateId, orderIndex])
+}
+
+model ScorecardMatrixMetric {
+  id                       String                  @id @default(uuid())
+  templateId               String
+  orderIndex               Int
+  title                    String
+  description              String?
+  maxScore                 Float                   @default(5)
+  applicableDirectionsJson String                  @default("[\"PEER\",\"UPWARD\",\"DOWNWARD\",\"CROSS_FUNCTIONAL\"]")
+
+  template                 ScorecardTemplate       @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  scores                   MatrixEvaluationScore[]
+
+  @@index([templateId, orderIndex])
+}
+
+model ScorecardSubmission {
+  id                     String                 @id @default(uuid())
+  templateId             String
+  cycleId                String
+  employeeId             String
+  reviewPeriodLabel      String                 // e.g. "July - September 2026"
+  status                 String                 @default("DRAFT") // DRAFT, SUBMITTED, UNDER_REVIEW, CALIBRATED, APPROVED
+  totalSelfScore         Float?
+  totalManagerScore      Float?
+  weightedCompositeScore Float?                 // 0..100 normalized percentage
+  suggestedRatingCode    Int?                   // 1..6 mapped via POL-NDA-07
+  strengths              String?
+  improvementAreas       String?
+  reviewerRemarks        String?
+  submittedAt            DateTime?
+  approvedAt             DateTime?
+  approvedById           String?
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+
+  template               ScorecardTemplate      @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  employee               Employee               @relation("EmployeeScorecards", fields: [employeeId], references: [id], onDelete: Restrict)
+  responses              ScorecardKpiResponse[]
+
+  @@unique([templateId, cycleId, employeeId])
+  @@index([employeeId, status])
+  @@index([cycleId])
+}
+
+model ScorecardKpiResponse {
+  id             String              @id @default(uuid())
+  submissionId   String
+  kpiItemId      String
+  selfScore      Float?
+  evidenceNotes  String?
+  managerScore   Float?
+  managerRemarks String?
+
+  submission     ScorecardSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  kpiItem        ScorecardKpiItem    @relation(fields: [kpiItemId], references: [id], onDelete: Cascade)
+
+  @@unique([submissionId, kpiItemId])
+}
+
+model MatrixEvaluationAssignment {
+  id                  String                  @id @default(uuid())
+  templateId          String
+  cycleId             String
+  evaluatorEmployeeId String
+  subjectEmployeeId   String
+  relationship        String                  // PEER, UPWARD, DOWNWARD, CROSS_FUNCTIONAL
+  status              String                  @default("PENDING") // PENDING, SUBMITTED
+  overallComment      String?
+  submittedAt         DateTime?
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+
+  template            ScorecardTemplate       @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  evaluator           Employee                @relation("MatrixEvaluator", fields: [evaluatorEmployeeId], references: [id], onDelete: Restrict)
+  subject             Employee                @relation("MatrixSubject", fields: [subjectEmployeeId], references: [id], onDelete: Restrict)
+  scores              MatrixEvaluationScore[]
+
+  @@unique([templateId, cycleId, evaluatorEmployeeId, subjectEmployeeId])
+  @@index([evaluatorEmployeeId, status])
+  @@index([subjectEmployeeId, cycleId])
+}
+
+model MatrixEvaluationScore {
+  id           String                     @id @default(uuid())
+  assignmentId String
+  metricId     String
+  score        Float
+  comment      String?
+
+  assignment   MatrixEvaluationAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  metric       ScorecardMatrixMetric      @relation(fields: [metricId], references: [id], onDelete: Cascade)
+
+  @@unique([assignmentId, metricId])
 }
 
 // =========================================================================

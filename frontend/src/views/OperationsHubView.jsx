@@ -139,7 +139,7 @@ export default function OperationsHubView({
       code: 'FILES',
       icon: Folder,
       color: 'text-blue-600 bg-blue-50 border-blue-200',
-      description: 'Organization files, AES-256 local vault, HR templates, and Microsoft 365 SharePoint dual-write.',
+      description: 'Organization files, employee document library, HR templates, and Microsoft 365 sync.',
       action: () => onNavigateTab?.('admin', 'documents'),
     },
     {
@@ -239,7 +239,7 @@ export default function OperationsHubView({
       {/* 1. Operations Header Bar */}
       <div className="bg-white border-b border-slate-200 px-8 py-4 flex items-center justify-between shadow-2xs">
         <div>
-          <h1 className="text-xl font-bold text-[#191f3a]">Operations</h1>
+          <h1 className="text-ui-title text-[#191f3a]">Operations</h1>
           <p className="text-xs text-slate-500 mt-0.5">
             Central operational hub for workforce administration, approval queues, workflows, and service configuration.
           </p>
@@ -280,18 +280,18 @@ export default function OperationsHubView({
 
                     {svc.badge ? (
                       <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-tight ${svc.badgeColor} animate-pulse`}
+                        className={`text-[11px] font-semibold px-2 py-0.5 rounded-full uppercase tracking-tight ${svc.badgeColor} animate-pulse`}
                       >
                         {svc.badge}
                       </span>
                     ) : (
-                      <span className="text-[10px] font-bold text-slate-400 tracking-wider">
+                      <span className="text-[11px] font-semibold text-slate-400 tracking-wider">
                         {svc.code}
                       </span>
                     )}
                   </div>
 
-                  <h3 className="font-bold text-slate-800 text-sm group-hover:text-[#0088ff] transition-colors mb-1">
+                  <h3 className="font-semibold text-slate-800 text-sm group-hover:text-[#0088ff] transition-colors mb-1">
                     {svc.title}
                   </h3>
                   <p className="text-xs text-slate-500 leading-relaxed line-clamp-2">

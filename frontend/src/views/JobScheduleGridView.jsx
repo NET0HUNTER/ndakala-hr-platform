@@ -202,7 +202,7 @@ export default function JobScheduleGridView({
   const activeDay = weekDays[selectedDayIdx] || weekDays[0];
 
   return (
-    <div className="p-5 space-y-4 text-xs">
+    <div className="p-5 space-y-4 text-[13px]">
       {/* Top Toolbar matching Zoho People Job Schedule */}
       <div className="bg-white rounded-md border border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -324,7 +324,7 @@ export default function JobScheduleGridView({
                     title="Click to inspect 24-hour timeline for this day"
                   >
                     <div>{wd.label}</div>
-                    <div className="text-[10px] font-normal text-slate-400">{wd.short}</div>
+                    <div className="text-[11px] font-normal text-slate-400">{wd.short}</div>
                   </th>
                 ))}
               </tr>
@@ -341,7 +341,7 @@ export default function JobScheduleGridView({
                       <div className="font-semibold text-slate-800">
                         {emp.firstName} {emp.lastName}
                       </div>
-                      <div className="text-[10px] text-slate-500">
+                      <div className="text-[11px] text-slate-500">
                         {emp.employeeNumber} • {weekHrs}h scheduled
                       </div>
                     </td>
@@ -358,7 +358,7 @@ export default function JobScheduleGridView({
                             {daySlots.map((slot) => (
                               <div
                                 key={slot.id}
-                                className={`p-2 rounded border text-[10px] leading-tight ${
+                                className={`p-2 rounded border text-[11px] leading-tight ${
                                   slot.status === 'PUBLISHED'
                                     ? 'bg-blue-50 border-blue-200 text-blue-900'
                                     : 'bg-amber-50 border-amber-300 border-dashed text-amber-900'
@@ -368,12 +368,12 @@ export default function JobScheduleGridView({
                                   <Briefcase size={10} />
                                   <span className="truncate">{slot.projectName}</span>
                                 </div>
-                                <div className="font-mono text-[10px] text-slate-600 mt-0.5">
+                                <div className="font-mono text-[11px] text-slate-600 mt-0.5">
                                   {String(slot.startHour).padStart(2, '0')}:00 – {String(slot.endHour).padStart(2, '0')}:00 ({slot.endHour - slot.startHour}h)
                                 </div>
                                 <div className="flex items-center justify-between mt-1">
                                   <span
-                                    className={`px-1 py-0.5 rounded text-[9px] font-bold ${
+                                    className={`px-1 py-0.5 rounded text-[11px] font-semibold ${
                                       slot.billable
                                         ? 'bg-emerald-100 text-emerald-700'
                                         : 'bg-slate-200 text-slate-600'
@@ -381,7 +381,7 @@ export default function JobScheduleGridView({
                                   >
                                     {slot.billable ? 'Billable' : 'Internal'}
                                   </span>
-                                  <span className="text-[9px] uppercase font-semibold opacity-75">
+                                  <span className="text-[11px] uppercase font-semibold opacity-75">
                                     {slot.status}
                                   </span>
                                 </div>
@@ -434,7 +434,7 @@ export default function JobScheduleGridView({
                   {HOURS_24.map((hr) => (
                     <th
                       key={hr}
-                      className="py-2 px-1 text-center font-mono text-[10px] text-slate-500 min-w-[44px] border-r border-slate-100"
+                      className="py-2 px-1 text-center font-mono text-[11px] text-slate-500 min-w-[44px] border-r border-slate-100"
                     >
                       {hr.slice(0, 2)}h
                     </th>
@@ -450,7 +450,7 @@ export default function JobScheduleGridView({
                         <div className="font-semibold text-slate-800 text-[11px]">
                           {emp.firstName} {emp.lastName}
                         </div>
-                        <div className="text-[10px] text-slate-400">{emp.employeeNumber}</div>
+                        <div className="text-[11px] text-slate-400">{emp.employeeNumber}</div>
                       </td>
                       {HOURS_24.map((_, hrIdx) => {
                         const hit = daySlots.find((s) => hrIdx >= s.startHour && hrIdx < s.endHour);
@@ -490,7 +490,7 @@ export default function JobScheduleGridView({
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden">
             <div className="bg-[#191f3a] text-white px-5 py-3.5 flex items-center justify-between">
-              <h3 className="text-xs font-bold">Assign Job Shift Slot</h3>
+              <h3 className="text-xs font-semibold">Assign Job Shift Slot</h3>
               <button
                 type="button"
                 onClick={() => setAssignModalOpen(false)}
@@ -499,7 +499,7 @@ export default function JobScheduleGridView({
                 <X size={16} />
               </button>
             </div>
-            <form onSubmit={handleCreateSlot} className="p-5 space-y-3 text-xs">
+            <form onSubmit={handleCreateSlot} className="p-5 space-y-3 text-[13px]">
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Employee</label>
                 <select

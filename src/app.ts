@@ -1,4 +1,5 @@
 import express, { type Express } from 'express';
+import path from 'node:path';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -196,7 +197,15 @@ export function createApp(prisma: PrismaClient): Express {
 
   app.use('/api/v1', apiV1);
 
-  // 8. Global Error Handler
+  // 8. SPA Fallback for Email & Portal Deep Links (/leave-requests/:id, /files, etc.)
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/') || /\.[a-zA-Z0-9]{2,5}$/.test(req.path)) {
+      return next();
+    }
+    return res.sendFile(path.resolve('public', 'index.html'));
+  });
+
+  // 9. Global Error Handler
   app.use(errorHandler);
 
   return app;

@@ -203,6 +203,7 @@ async function graphRequest(
 
 export async function resolveSharePointSiteAndDrive(
   config: M365AppConfig,
+  libraryName?: string,
 ): Promise<{ siteId: string; driveId: string }> {
   // Delegated OneDrive Mode: resolve authenticated user's OneDrive (/me/drive)
   if (config.delegatedRefreshToken) {
@@ -220,7 +221,7 @@ export async function resolveSharePointSiteAndDrive(
   }
 
   let siteId = config.sharepointSiteId;
-  let driveId = config.sharepointDriveId;
+  let driveId = libraryName ? undefined : config.sharepointDriveId;
 
   if (!siteId && config.sharepointSiteUrl) {
     const u = new URL(config.sharepointSiteUrl);
@@ -237,6 +238,20 @@ export async function resolveSharePointSiteAndDrive(
 
   if (!siteId) {
     throw new Error('SharePoint Site ID or Site URL is required');
+  }
+
+  // Optional SharePoint Online dedicated library lookup (e.g. OrgDocuments, EmployeeRecords, RestrictedVault)
+  if (!driveId && libraryName) {
+    const drivesResp = await graphRequest(config, `/sites/${encodeURIComponent(siteId)}/drives`);
+    if (drivesResp.ok) {
+      const drivesJson = (await drivesResp.json()) as { value?: Array<{ id?: string; name?: string }> };
+      const matched = (drivesJson.value || []).find(
+        (d) => (d.name || '').toLowerCase() === libraryName.trim().toLowerCase(),
+      );
+      if (matched?.id) {
+        driveId = matched.id;
+      }
+    }
   }
 
   if (!driveId) {
@@ -257,9 +272,10 @@ export async function ensureSharePointFolder(
   config: M365AppConfig,
   driveId: string,
   folderPath: string,
-): Promise<void> {
+): Promise<string | null> {
   const segments = folderPath.split('/').map((s) => s.trim()).filter(Boolean);
   let currentPath = '';
+  let lastFolderId: string | null = null;
 
   for (const seg of segments) {
     const nextPath = currentPath ? `${currentPath}/${seg}` : seg;
@@ -269,7 +285,7 @@ export async function ensureSharePointFolder(
       const parentEndpoint = currentPath
         ? `/drives/${encodeURIComponent(driveId)}/root:/${currentPath.split('/').map(encodeURIComponent).join('/')}:/children`
         : `/drives/${encodeURIComponent(driveId)}/root/children`;
-      await graphRequest(config, parentEndpoint, {
+      const createResp = await graphRequest(config, parentEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -278,27 +294,57 @@ export async function ensureSharePointFolder(
           '@microsoft.graph.conflictBehavior': 'rename',
         }),
       });
+      if (createResp.ok) {
+        const created = (await createResp.json().catch(() => ({}))) as { id?: string };
+        lastFolderId = created.id || null;
+      }
+    } else if (checkResp.ok) {
+      const existing = (await checkResp.json().catch(() => ({}))) as { id?: string };
+      lastFolderId = existing.id || null;
     }
     currentPath = nextPath;
   }
+  return lastFolderId;
 }
 
 export function resolveSharePointFolderForCategory(
   category: string,
   folderName?: string | null,
   employeeNumber?: string | null,
+  options?: {
+    subFolderName?: string | null;
+    folderMap?: { org?: string; employee?: string; template?: string; restricted?: string };
+    isRestrictedVault?: boolean;
+  },
 ): string {
-  const cleanFolder = (folderName || '').replace(/[^a-zA-Z0-9 _-]/g, '').trim();
+  const sanitize = (v?: string | null) => (v || '').replace(/[^a-zA-Z0-9 _-]/g, '').trim();
+  const cleanFolder = sanitize(folderName);
+  const cleanSub = sanitize(options?.subFolderName);
+  const orgRoot = sanitize(options?.folderMap?.org) || '01-Organization-Files';
+  const empRoot = sanitize(options?.folderMap?.employee) || '02-Employee-Files';
+  const tplRoot = sanitize(options?.folderMap?.template) || '03-HR-Forms-Templates';
+  const restrictedRoot = sanitize(options?.folderMap?.restricted) || '04-Restricted-HR-Vault';
+
+  if (
+    options?.isRestrictedVault ||
+    category === 'ER_EVIDENCE' ||
+    category === 'MEDICAL' ||
+    category === 'PAYROLL' ||
+    category === 'PRIVACY_DSR'
+  ) {
+    if (employeeNumber) {
+      return cleanSub ? `${restrictedRoot}/${employeeNumber}/${cleanSub}` : `${restrictedRoot}/${employeeNumber}`;
+    }
+    return `${restrictedRoot}/${sanitize(category) || 'General'}`;
+  }
   if (category === 'EMPLOYEE') {
-    return employeeNumber ? `02-Employee-Files/${employeeNumber}` : '02-Employee-Files/General';
+    const base = employeeNumber ? `${empRoot}/${employeeNumber}` : `${empRoot}/General`;
+    return cleanSub ? `${base}/${cleanSub}` : cleanFolder && !cleanFolder.startsWith(employeeNumber || '__') ? `${base}/${cleanFolder}` : base;
   }
   if (category === 'TEMPLATE') {
-    return '03-HR-Forms-Templates';
+    return tplRoot;
   }
-  if (category === 'ER_EVIDENCE' || category === 'MEDICAL' || category === 'PAYROLL' || category === 'PRIVACY_DSR') {
-    return `04-Restricted-HR-Vault/${category}`;
-  }
-  return cleanFolder ? `01-Organization-Files/${cleanFolder}` : '01-Organization-Files/General';
+  return cleanFolder ? `${orgRoot}/${cleanFolder}` : `${orgRoot}/General`;
 }
 
 export async function uploadFileToSharePoint(
@@ -307,12 +353,20 @@ export async function uploadFileToSharePoint(
   fileName: string,
   buffer: Buffer,
   mimeType: string,
+  options?: { libraryName?: string; rootPrefix?: string },
 ): Promise<SharePointUploadResult> {
-  const { siteId, driveId } = await resolveSharePointSiteAndDrive(config);
-  await ensureSharePointFolder(config, driveId, folderPath);
+  const { siteId, driveId } = await resolveSharePointSiteAndDrive(config, options?.libraryName);
+  const rootPrefix = config.delegatedRefreshToken
+    ? (options?.rootPrefix || config.onedriveRootFolder || 'NdakalaHR').replace(/^\/+|\/+$/g, '')
+    : '';
+  const effectiveFolder = rootPrefix && !folderPath.startsWith(`${rootPrefix}/`) && folderPath !== rootPrefix
+    ? `${rootPrefix}/${folderPath}`
+    : folderPath;
+
+  await ensureSharePointFolder(config, driveId, effectiveFolder);
 
   const safeFileName = fileName.replace(/[\\/:*?"<>|]/g, '_');
-  const fullRelative = `${folderPath}/${safeFileName}`.split('/').map(encodeURIComponent).join('/');
+  const fullRelative = `${effectiveFolder}/${safeFileName}`.split('/').map(encodeURIComponent).join('/');
 
   const resp = await graphRequest(config, `/drives/${encodeURIComponent(driveId)}/root:/${fullRelative}:/content`, {
     method: 'PUT',
@@ -348,6 +402,55 @@ export async function uploadFileToSharePoint(
     size: item.size ?? buffer.length,
     sha256Hash: item.file?.hashes?.sha256Hash,
   };
+}
+
+export async function moveSharePointFile(
+  config: M365AppConfig,
+  driveId: string,
+  itemId: string,
+  targetFolderPath: string,
+  newFileName?: string,
+  rootPrefix?: string,
+): Promise<{ moved: boolean; itemId?: string; eTag?: string }> {
+  const effectivePrefix = config.delegatedRefreshToken
+    ? (rootPrefix || config.onedriveRootFolder || 'NdakalaHR').replace(/^\/+|\/+$/g, '')
+    : '';
+  const effectiveFolder =
+    effectivePrefix && !targetFolderPath.startsWith(`${effectivePrefix}/`) && targetFolderPath !== effectivePrefix
+      ? `${effectivePrefix}/${targetFolderPath}`
+      : targetFolderPath;
+
+  const targetFolderId = await ensureSharePointFolder(config, driveId, effectiveFolder);
+  if (!targetFolderId) {
+    return { moved: false };
+  }
+
+  const body: Record<string, any> = { parentReference: { id: targetFolderId } };
+  if (newFileName) {
+    body.name = newFileName.replace(/[\\/:*?"<>|]/g, '_');
+  }
+
+  const resp = await graphRequest(config, `/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!resp.ok) {
+    return { moved: false };
+  }
+  const updated = (await resp.json().catch(() => ({}))) as { id?: string; eTag?: string };
+  return { moved: true, itemId: updated.id || itemId, eTag: updated.eTag };
+}
+
+export async function deleteSharePointFile(
+  config: M365AppConfig,
+  driveId: string,
+  itemId: string,
+): Promise<boolean> {
+  const resp = await graphRequest(config, `/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}`, {
+    method: 'DELETE',
+  });
+  return resp.ok || resp.status === 404;
 }
 
 export async function downloadSharePointFile(
@@ -410,17 +513,17 @@ function buildLinkOnlyHtml(title: string, summaryLine: string, fullLink: string)
     v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   return [
     '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;padding:20px;border:1px solid #e2e8f0;border-radius:8px;">',
-    '<p style="color:#1d4ed8;font-weight:700;font-size:13px;margin:0 0 8px;">NDAKALA ADVISORY LLP — HR PORTAL NOTICE</p>',
+    '<p style="color:#1d4ed8;font-weight:700;font-size:13px;margin:0 0 8px;">NDAKALA ADVISORY LLP — HR PORTAL</p>',
     `<h2 style="color:#0f172a;font-size:18px;margin:0 0 12px;">${esc(title)}</h2>`,
     `<p style="color:#334155;font-size:14px;line-height:1.5;margin:0 0 16px;">${esc(summaryLine)}</p>`,
-    '<p style="color:#475569;font-size:12px;margin:0 0 16px;">For privacy protection on shared department mailboxes, no personal data or document attachments are included in this email. Sign in with your individual account and TOTP authenticator to view details.</p>',
+    '<p style="color:#475569;font-size:12px;margin:0 0 16px;">For confidentiality, sensitive records and attachments are not included in email notices. Sign in to the portal to review and take action.</p>',
     `<a href="${esc(fullLink)}" style="display:inline-block;background:#1e3a8a;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px;font-weight:600;font-size:14px;">Open in Ndakala HR Portal</a>`,
     '</div>',
   ].join('');
 }
 
 /**
- * Link-only, ZERO-PII, ZERO-attachment Outlook dispatch.
+ * Link-only, confidential Outlook dispatch.
  * Routes from noreply@ndakalaadvisory.co.ke to recipient's departmentM365Email (or safe fallback).
  */
 export async function sendM365NotificationEmail(
@@ -433,7 +536,8 @@ export async function sendM365NotificationEmail(
   },
 ): Promise<M365MailDispatchResult> {
   const linkPath = params.deepLink && params.deepLink.startsWith('/') ? params.deepLink : '/';
-  const fullLink = `${config.appBaseUrl}${linkPath}`;
+  const baseUrl = (config.appBaseUrl || '').replace(/\/+$/, '');
+  const fullLink = `${baseUrl}${linkPath}`;
   const html = buildLinkOnlyHtml(params.subject, params.safeSummary, fullLink);
 
   const payload = {

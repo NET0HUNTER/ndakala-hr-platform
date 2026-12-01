@@ -13,10 +13,15 @@ import {
   Download,
   Plus,
   Check,
+  Users,
+  Layers,
+  Grid,
+  List,
   NdakalaEmptyState,
 } from '../components/Icons';
 import { apiGet, apiPost, apiPatch, apiDelete, apiDownload, apiRequest, unwrapList } from '../utils/api';
 import AddEmployeeWizardModal from './modals/AddEmployeeWizardModal';
+import InteractiveOrgChart from '../components/InteractiveOrgChart';
 
 const AVAILABLE_VIEW_COLUMNS = [
   'Additional Information',
@@ -357,19 +362,34 @@ export default function WorkforceDirectoryView({
   const [addEmployeeWizardOpen, setAddEmployeeWizardOpen] = useState(false);
   const [activeProfileSection, setActiveProfileSection] = useState('all');
 
-  // Employee 10-Section Repeating Grids State (interactive for profile drawer)
-  const [empExperienceRows, setEmpExperienceRows] = useState([
-    { id: 'exp-1', company: 'PwC East Africa', title: 'Senior Advisory Consultant', from: '2022-01-15', to: '2024-05-30', relevant: true },
-    { id: 'exp-2', company: 'KPMG Kenya', title: 'Advisory Associate', from: '2020-09-01', to: '2021-12-31', relevant: true },
-  ]);
-  const [empEducationRows, setEmpEducationRows] = useState([
-    { id: 'edu-1', institute: 'University of Nairobi', degree: 'Bachelor of Commerce', specialization: 'Finance & Accounting', year: '2020' },
-    { id: 'edu-2', institute: 'Strathmore University', degree: 'Certified Public Accountant (CPA-K)', specialization: 'Auditing & Tax', year: '2021' },
-  ]);
-  const [empDependentRows, setEmpDependentRows] = useState([
-    { id: 'dep-1', name: 'Grace Ochieng', relationship: 'Spouse', dob: '1995-04-12' },
-    { id: 'dep-2', name: 'Brian Ochieng', relationship: 'Child', dob: '2021-08-25' },
-  ]);
+  // Role & Permission Flags
+  const isHRAdmin =
+    currentUser?.roles?.includes('head_of_hr') ||
+    currentUser?.roles?.includes('managing_partner') ||
+    currentUser?.roles?.includes('operations_director');
+  const isLineManager = currentUser?.roles?.includes('line_manager');
+  const isIctAdmin =
+    currentUser?.roles?.includes('ict_admin') ||
+    currentUser?.permissions?.includes('ict.access.fulfil');
+  const canViewTeam = isHRAdmin || isLineManager;
+  const canManageEmployees = isHRAdmin;
+
+  // Directory display mode for Employee Information ('table' | 'cards' | 'tree')
+  const [empDisplayView, setEmpDisplayView] = useState('table');
+  const [myPersonalOnboardingTasks, setMyPersonalOnboardingTasks] = useState([]);
+
+  // Employee 10-Section Repeating Grids State (persisted via PATCH /api/v1/employees/:id/profile-sections)
+  const [empExperienceRows, setEmpExperienceRows] = useState([]);
+  const [empEducationRows, setEmpEducationRows] = useState([]);
+  const [empDependentRows, setEmpDependentRows] = useState([]);
+  const [empPersonalMeta, setEmpPersonalMeta] = useState({});
+
+  const [addingExp, setAddingExp] = useState(false);
+  const [newExpForm, setNewExpForm] = useState({ company: '', title: '', from: '2024-01-01', to: '2026-01-01', relevant: true });
+  const [addingEdu, setAddingEdu] = useState(false);
+  const [newEduForm, setNewEduForm] = useState({ institute: '', degree: '', specialization: '', year: '2023' });
+  const [addingDep, setAddingDep] = useState(false);
+  const [newDepForm, setNewDepForm] = useState({ name: '', relationship: 'Spouse', dob: '1995-01-01' });
 
   const computeAge = (dobString) => {
     if (!dobString) return '-';
@@ -543,17 +563,22 @@ export default function WorkforceDirectoryView({
 
   const loadDirectoryData = async () => {
     try {
-      const [depts, pos, grds, locs, cats, tpls, pForms, views, dft, cands] = await Promise.all([
+      const permList = currentUser?.permissions || [];
+      const canViewCats = permList.includes('employees.view') || permList.includes('employees.create') || permList.includes('employees.categories.manage') || permList.includes('config.approve');
+      const canViewTpls = permList.includes('onboarding.manage') || permList.includes('employees.categories.manage') || permList.includes('config.approve');
+
+      const [depts, pos, grds, locs, cats, tpls, pForms, views, dft, cands, myOnb] = await Promise.all([
         apiGet('/api/v1/departments').catch(() => []),
         apiGet('/api/v1/positions').catch(() => []),
         apiGet('/api/v1/grades').catch(() => []),
         apiGet('/api/v1/locations').catch(() => []),
-        apiGet('/api/v1/employee-categories').catch(() => []),
-        apiGet('/api/v1/onboarding-templates').catch(() => []),
+        canViewCats ? apiGet('/api/v1/employee-categories').catch(() => []) : Promise.resolve([]),
+        canViewTpls ? apiGet('/api/v1/onboarding-templates').catch(() => []) : Promise.resolve([]),
         apiGet('/api/v1/probation-forms').catch(() => []),
         apiGet('/api/v1/workspace/custom-views?module=DIRECTORY').catch(() => []),
         apiGet('/api/v1/workspace/ui-config?key=CANDIDATE_DRAFT').catch(() => null),
         apiGet('/api/v1/onboarding/candidates').catch(() => []),
+        apiGet('/api/v1/onboarding-tasks/mine').catch(() => []),
       ]);
       const deptList = unwrapList(depts);
       const posList = unwrapList(pos);
@@ -566,9 +591,8 @@ export default function WorkforceDirectoryView({
       setGrades(grdList);
       setLocations(locList);
       setCategories(catList);
-      if (Array.isArray(candList) && candList.length > 0) {
-        setCandidateRecords(candList);
-      }
+      setCandidateRecords(Array.isArray(candList) ? candList : []);
+      setMyPersonalOnboardingTasks(unwrapList(myOnb));
       setOnboardingTemplates(unwrapList(tpls));
       setProbationForms(unwrapList(pForms));
       const parsedViews = unwrapList(views);
@@ -725,7 +749,10 @@ export default function WorkforceDirectoryView({
   }, [subViewHint, currentUser?.id]);
 
   useEffect(() => {
-    if (topContextTab === 'probation') {
+    if (topContextTab === 'offboarding') {
+      setDirSubMode('separation');
+      loadOperationsTabData('separation');
+    } else if (topContextTab === 'probation') {
       setDirSubMode('records');
       setFilterStatus('PROBATION');
     } else if (topContextTab === 'employees') {
@@ -747,15 +774,50 @@ export default function WorkforceDirectoryView({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
+  const persistEmployeeProfileSections = async (empId, nextPayload) => {
+    if (!empId) return;
+    try {
+      const res = await apiPatch(`/api/v1/employees/${empId}/profile-sections`, nextPayload);
+      if (res?.profileSections) {
+        if (res.profileSections.workExperience) setEmpExperienceRows(res.profileSections.workExperience);
+        if (res.profileSections.education) setEmpEducationRows(res.profileSections.education);
+        if (res.profileSections.dependents) setEmpDependentRows(res.profileSections.dependents);
+        if (res.profileSections.personalDetails) setEmpPersonalMeta(res.profileSections.personalDetails);
+      }
+      notify('Profile records updated.');
+    } catch (err) {
+      notify(err?.message || 'Unable to save profile records', 'error');
+    }
+  };
+
   const openEmployeeDrawer = async (row, preserveTab = false) => {
     setSelectedRecord(row);
     if (!preserveTab) setDrawerTab('overview');
     setDetailEmployee(null);
+    setAddingExp(false);
+    setAddingEdu(false);
+    setAddingDep(false);
     if (!row.rawEmployee) return;
+    const isTargetSelf =
+      row.id === currentUser?.employeeId ||
+      (row.officialEmail || row.email || '').toLowerCase() === (currentUser?.email || '').toLowerCase();
+    if (!isHRAdmin && !isLineManager && !isTargetSelf) {
+      setDetailEmployee(row.rawEmployee);
+      setEmpExperienceRows([]);
+      setEmpEducationRows([]);
+      setEmpDependentRows([]);
+      setEmpPersonalMeta({});
+      return;
+    }
     setDetailLoading(true);
     try {
       const full = await apiGet(`/api/v1/employees/${row.id}`);
       setDetailEmployee(full);
+      const pSec = full?.profileSections || {};
+      setEmpExperienceRows(Array.isArray(pSec.workExperience) ? pSec.workExperience : []);
+      setEmpEducationRows(Array.isArray(pSec.education) ? pSec.education : []);
+      setEmpDependentRows(Array.isArray(pSec.dependents) ? pSec.dependents : []);
+      setEmpPersonalMeta(pSec.personalDetails || {});
       const latestProb = full?.probationRecords?.[0];
       if (latestProb?.objectives) {
         try {
@@ -835,153 +897,7 @@ export default function WorkforceDirectoryView({
     };
   });
 
-  const candidateRows = (candidateRecords.length > 0 ? candidateRecords : [
-    {
-      id: 'cnd-001',
-      candidateId: 'CND-2026-0001',
-      firstName: 'Sarah',
-      lastName: 'Sanders',
-      email: 'sarahsanders@zylker.com',
-      officialEmail: 'sarah.sanders@zylker.com',
-      onboardingStatus: 'In Progress',
-      department: 'Advisory',
-      sourceOfHire: 'Direct',
-      gender: 'Female',
-      maritalStatus: 'Single',
-      aboutMe: 'Advisory specialist with 4+ years consulting experience',
-      citizenship: 'Kenyan',
-      nickName: 'Sarah',
-      expertise: 'Financial Modelling & Valuations',
-      joiningDate: '2026-11-15',
-      title: 'Senior Advisory Consultant',
-      location: 'Nairobi',
-      phone: '+254 711 000 101',
-      experience: '4 Years',
-      highestQualification: 'Master of Science in Finance',
-      currentSalary: 'KES 250,000',
-      tentativeJoiningDate: '2026-11-15',
-      addedBy: 'HR Lead',
-      addedTime: '13-Nov-2026 09:30 AM',
-      modifiedBy: 'HR Lead',
-      modifiedTime: '15-Nov-2026 10:15 AM',
-    },
-    {
-      id: 'cnd-002',
-      candidateId: 'CND-2026-0002',
-      firstName: 'Rose',
-      lastName: 'Stacy',
-      email: 'rosestacy@zylker.com',
-      officialEmail: 'rose.stacy@zylker.com',
-      onboardingStatus: 'Offer Accepted',
-      department: 'Audit & Assurance',
-      sourceOfHire: 'Referral',
-      gender: 'Female',
-      maritalStatus: 'Single',
-      aboutMe: 'Senior statutory auditor and compliance reviewer',
-      citizenship: 'Kenyan',
-      nickName: 'Rose',
-      expertise: 'IFRS & Statutory Audit',
-      joiningDate: '2026-11-18',
-      title: 'Audit Supervisor',
-      location: 'Nairobi',
-      phone: '+254 711 000 102',
-      experience: '5 Years',
-      highestQualification: 'CPA(K) / B.Com',
-      currentSalary: 'KES 220,000',
-      tentativeJoiningDate: '2026-11-18',
-      addedBy: 'HR Lead',
-      addedTime: '12-Nov-2026 14:20 PM',
-      modifiedBy: 'Line Manager',
-      modifiedTime: '14-Nov-2026 11:00 AM',
-    },
-    {
-      id: 'cnd-003',
-      candidateId: 'CND-2026-0003',
-      firstName: 'Mathew',
-      lastName: 'Morales',
-      email: 'mathewmorales@zylker.com',
-      officialEmail: 'mathew.morales@zylker.com',
-      onboardingStatus: 'Offer Sent',
-      department: 'Tax & Regulatory',
-      sourceOfHire: 'LinkedIn',
-      gender: 'Male',
-      maritalStatus: 'Married',
-      aboutMe: 'Transfer pricing and corporate tax associate',
-      citizenship: 'Kenyan',
-      nickName: 'Mat',
-      expertise: 'Corporate Tax & KRA Audits',
-      joiningDate: '2026-11-20',
-      title: 'Tax Specialist',
-      location: 'Nairobi',
-      phone: '+254 711 000 103',
-      experience: '3 Years',
-      highestQualification: 'LL.B / Dip Tax',
-      currentSalary: 'KES 195,000',
-      tentativeJoiningDate: '2026-11-20',
-      addedBy: 'Managing Partner',
-      addedTime: '10-Nov-2026 11:15 AM',
-      modifiedBy: 'Managing Partner',
-      modifiedTime: '13-Nov-2026 16:45 PM',
-    },
-    {
-      id: 'cnd-004',
-      candidateId: 'CND-2026-0004',
-      firstName: 'Kevin',
-      lastName: 'Parker',
-      email: 'kevinparker@zylker.com',
-      officialEmail: 'kevin.parker@zylker.com',
-      onboardingStatus: 'In Progress',
-      department: 'ICT & Digital',
-      sourceOfHire: 'Career Site',
-      gender: 'Male',
-      maritalStatus: 'Single',
-      aboutMe: 'Cloud infrastructure & Microsoft 365 systems administrator',
-      citizenship: 'Kenyan',
-      nickName: 'Kev',
-      expertise: 'Azure & Systems Architecture',
-      joiningDate: '2026-11-22',
-      title: 'ICT Systems Engineer',
-      location: 'Nairobi',
-      phone: '+254 711 000 104',
-      experience: '6 Years',
-      highestQualification: 'BSc Computer Science',
-      currentSalary: 'KES 240,000',
-      tentativeJoiningDate: '2026-11-22',
-      addedBy: 'Operations Director',
-      addedTime: '11-Nov-2026 15:40 PM',
-      modifiedBy: 'HR Lead',
-      modifiedTime: '14-Nov-2026 09:10 AM',
-    },
-    {
-      id: 'cnd-005',
-      candidateId: 'CND-2026-0005',
-      firstName: 'David',
-      lastName: 'Rickman',
-      email: 'davidrickman@zylker.com',
-      officialEmail: 'david.rickman@zylker.com',
-      onboardingStatus: 'Offer Sent',
-      department: 'Operations',
-      sourceOfHire: 'Agency',
-      gender: 'Male',
-      maritalStatus: 'Married',
-      aboutMe: 'Business operations & project workflow lead',
-      citizenship: 'Kenyan',
-      nickName: 'Dave',
-      expertise: 'Operations Management',
-      joiningDate: '2026-11-25',
-      title: 'Operations Analyst',
-      location: 'Nairobi',
-      phone: '+254 711 000 105',
-      experience: '4 Years',
-      highestQualification: 'BBA / PMP',
-      currentSalary: 'KES 210,000',
-      tentativeJoiningDate: '2026-11-25',
-      addedBy: 'Operations Director',
-      addedTime: '09-Nov-2026 10:00 AM',
-      modifiedBy: 'Operations Director',
-      modifiedTime: '12-Nov-2026 14:30 PM',
-    },
-  ]).map((c) => ({
+  const candidateRows = candidateRecords.map((c) => ({
     id: c.id,
     candidateId: c.candidateId,
     employeeNumber: c.candidateId || '',
@@ -989,8 +905,8 @@ export default function WorkforceDirectoryView({
     lastName: c.lastName,
     email: c.email,
     officialEmail: c.officialEmail,
-    onboardingStatus: c.onboardingStatus || 'Draft',
-    department: c.department || 'Advisory',
+    onboardingStatus: c.onboardingStatus || 'Offer Sent',
+    department: c.department || 'Tax & Regulatory Advisory',
     sourceOfHire: c.sourceOfHire || 'Direct',
     gender: c.gender || 'Not Specified',
     maritalStatus: c.maritalStatus || 'Single',
@@ -1016,17 +932,8 @@ export default function WorkforceDirectoryView({
     addedTime: c.addedTime || '-',
     modifiedBy: c.modifiedBy || 'HR Operations',
     modifiedTime: c.modifiedTime || '-',
-    rawEmployee: {
-      firstName: c.firstName,
-      lastName: c.lastName,
-      workEmail: c.officialEmail,
-      personalEmail: c.email,
-      phoneNumber: c.phone,
-      department: { name: c.department },
-      location: { name: c.location },
-      residentialAddress: c.presentAddress,
-      startDate: c.joiningDate,
-    },
+    isCandidateOnly: true,
+    rawEmployee: null,
   }));
 
   const mergedRows = topContextTab === 'onboarding' ? candidateRows : mappedBackendRows;
@@ -1161,8 +1068,44 @@ export default function WorkforceDirectoryView({
       const trimmedKraPin = candidateForm.kraPin ? candidateForm.kraPin.trim() : '';
       const trimmedNssf = candidateForm.nssfNumber ? candidateForm.nssfNumber.trim() : '';
       const trimmedShif = candidateForm.shifNumber ? candidateForm.shifNumber.trim() : '';
+      const matchedDeptName =
+        deptCatalog.find((d) => d.id === chosenDeptId)?.name ||
+        candidateForm.department ||
+        'Tax & Regulatory Advisory';
 
-      if (onCreateEmployee) {
+      if (topContextTab === 'onboarding') {
+        const createdCand = await apiPost('/api/v1/onboarding/candidates', {
+          firstName,
+          lastName,
+          email,
+          officialEmail: workEmail,
+          phone: normalizedPhone,
+          department: matchedDeptName,
+          title: trimmedJobTitle.length >= 2 ? trimmedJobTitle : 'Associate',
+          location: candidateForm.location || 'Nairobi',
+          sourceOfHire: candidateForm.sourceOfHire || 'Direct',
+          onboardingStatus: 'In Progress',
+          joiningDate: startDate,
+          tentativeJoiningDate: candidateForm.tentativeDate || startDate,
+          gender: candidateForm.gender || 'Male',
+          maritalStatus: candidateForm.maritalStatus || 'Single',
+          citizenship: candidateForm.citizenship || 'Kenyan',
+          nickName: candidateForm.nickName || firstName,
+          expertise: candidateForm.expertise || '',
+          aboutMe: candidateForm.aboutMe || '',
+          experience: candidateForm.experienceYears ? `${candidateForm.experienceYears} Years` : '',
+          highestQualification: candidateForm.highestQualification || 'BSc',
+          currentSalary: candidateForm.currentSalary || '',
+          presentAddress: candidateForm.addressLine1 || 'Nairobi',
+          permanentAddress: candidateForm.addressLine2 || candidateForm.addressLine1 || 'Nairobi',
+          additionalInfo: candidateForm.additionalInfo || '',
+          educationRows,
+          experienceRows,
+          dependentRows,
+        });
+        setCandidateRecords((prev) => [createdCand, ...prev]);
+        notify(`Candidate ${firstName} ${lastName} added to Onboarding pipeline.`);
+      } else if (onCreateEmployee) {
         const createdOk = await onCreateEmployee({
           firstName,
           lastName,
@@ -1482,7 +1425,7 @@ export default function WorkforceDirectoryView({
 
             {viewMenuOpen && (
               <div className="absolute left-0 mt-1 w-60 bg-white rounded-md shadow-xl border border-slate-200 py-2 z-40 animate-fadeIn">
-                <p className="px-3 py-1 text-[10px] font-semibold text-slate-400 uppercase">
+                <p className="px-3 py-1 text-[11px] font-semibold text-slate-400 uppercase">
                   Public Views
                 </p>
                 <button
@@ -1545,15 +1488,23 @@ export default function WorkforceDirectoryView({
             Edit
           </button>
 
-          {/* Workforce Operations Mode Pills */}
+          {/* Workforce Operations Mode Pills (Role & Context Scoped) */}
           <div className="flex flex-wrap items-center gap-1 ml-2 pl-3 border-l border-slate-200">
             {[
-              { id: 'records', label: 'Records' },
-              { id: 'ict', label: 'ICT Provisioning' },
-              { id: 'requisitions', label: 'Requisitions & Surveys' },
-              { id: 'transfers', label: 'Transfers' },
-              { id: 'separation', label: 'Separations' },
-              { id: 'setup', label: 'Setup & Jobs' },
+              ...(topContextTab === 'offboarding'
+                ? [{ id: 'separation', label: 'Offboarding & Clearance' }]
+                : topContextTab === 'onboarding'
+                ? [
+                    { id: 'records', label: canViewTeam ? 'Candidates' : 'My Onboarding Checklist' },
+                    ...(isHRAdmin || isIctAdmin ? [{ id: 'ict', label: 'ICT Provisioning' }] : []),
+                    ...(isHRAdmin ? [{ id: 'setup', label: 'Templates & Categories' }] : []),
+                  ]
+                : [
+                    { id: 'records', label: 'Employee Directory' },
+                    ...(canViewTeam ? [{ id: 'transfers', label: 'Transfers' }] : []),
+                    ...(canViewTeam ? [{ id: 'requisitions', label: 'Requisitions' }] : []),
+                    ...(isHRAdmin ? [{ id: 'setup', label: 'Categories & Setup' }] : []),
+                  ]),
             ].map((m) => (
               <button
                 key={m.id}
@@ -1571,70 +1522,117 @@ export default function WorkforceDirectoryView({
           </div>
         </div>
 
-        {/* Right: View All Data | Reportees + My Data | Add Candidate | Full screen | Filter | ... */}
+        {/* Right: Display View Switcher | Scope | Add Candidate / Employee | Full screen | Filter | ... */}
         <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setDataScope('View All Data')}
-            className="text-xs text-[#0088ff] hover:underline font-medium mr-1"
-          >
-            View All Data
-          </button>
+          {topContextTab === 'employees' && dirSubMode === 'records' && (
+            <div className="inline-flex items-center bg-slate-100 p-0.5 rounded border border-slate-200 text-xs">
+              <button
+                type="button"
+                onClick={() => setEmpDisplayView('table')}
+                className={`px-2.5 py-1 rounded flex items-center gap-1 ${
+                  empDisplayView === 'table'
+                    ? 'bg-white text-[#0088ff] font-semibold shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <List size={13} />
+                <span>Table</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setEmpDisplayView('cards')}
+                className={`px-2.5 py-1 rounded flex items-center gap-1 ${
+                  empDisplayView === 'cards'
+                    ? 'bg-white text-[#0088ff] font-semibold shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Grid size={13} />
+                <span>Cards</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setEmpDisplayView('tree')}
+                className={`px-2.5 py-1 rounded flex items-center gap-1 ${
+                  empDisplayView === 'tree'
+                    ? 'bg-white text-[#0088ff] font-semibold shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Layers size={13} />
+                <span>Org Chart</span>
+              </button>
+            </div>
+          )}
 
-          {/* Scope Dropdown (07:18 of hr.webm) */}
-          <div className="relative">
+          {isHRAdmin && (
             <button
               type="button"
-              onClick={() => setScopeDropdownOpen(!scopeDropdownOpen)}
-              className="px-3 py-1.5 border border-slate-200 rounded bg-white text-xs text-slate-700 flex items-center gap-3 hover:border-slate-300"
+              onClick={() => setDataScope('View All Data')}
+              className="text-xs text-[#0088ff] hover:underline font-medium mr-1"
             >
-              <span>{dataScope}</span>
-              <ChevronDown size={13} className="text-slate-400" />
+              View All Data
             </button>
+          )}
 
-            {scopeDropdownOpen && (
-              <div className="absolute right-0 mt-1 w-48 bg-white rounded-md shadow-xl border border-slate-200 py-1 z-40 animate-fadeIn">
-                {[
-                  'View All Data',
-                  'Reportees + My Data',
-                  "Reportees' Data",
-                  "Direct Reportees' Data",
-                  'My Data',
-                ].map((sc) => (
-                  <button
-                    key={sc}
-                    type="button"
-                    onClick={() => {
-                      setDataScope(sc);
-                      setScopeDropdownOpen(false);
-                    }}
-                    className={`w-full px-3.5 py-2 text-left text-xs ${
-                      dataScope === sc
-                        ? 'bg-blue-50/70 text-[#0088ff] font-medium'
-                        : 'text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    {sc}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          {/* Scope Dropdown (Role-Scoped) */}
+          {canViewTeam && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setScopeDropdownOpen(!scopeDropdownOpen)}
+                className="px-3 py-1.5 border border-slate-200 rounded bg-white text-xs text-slate-700 flex items-center gap-3 hover:border-slate-300"
+              >
+                <span>{dataScope}</span>
+                <ChevronDown size={13} className="text-slate-400" />
+              </button>
 
-          {/* Blue Add Candidate / Employee Button */}
-          <button
-            type="button"
-            onClick={() => {
-              if (topContextTab === 'employees') {
-                setAddEmployeeWizardOpen(true);
-              } else {
-                setAddCandidateOpen(true);
-              }
-            }}
-            className="px-3.5 py-1.5 bg-[#0088ff] hover:bg-[#0073d9] text-white text-xs font-medium rounded shadow-2xs transition-colors"
-          >
-            {topContextTab === 'employees' ? 'Add Employee' : 'Add Candidate'}
-          </button>
+              {scopeDropdownOpen && (
+                <div className="absolute right-0 mt-1 w-48 bg-white rounded-md shadow-xl border border-slate-200 py-1 z-40 animate-fadeIn">
+                  {[
+                    ...(isHRAdmin ? ['View All Data'] : []),
+                    'Reportees + My Data',
+                    "Reportees' Data",
+                    "Direct Reportees' Data",
+                    'My Data',
+                  ].map((sc) => (
+                    <button
+                      key={sc}
+                      type="button"
+                      onClick={() => {
+                        setDataScope(sc);
+                        setScopeDropdownOpen(false);
+                      }}
+                      className={`w-full px-3.5 py-2 text-left text-xs ${
+                        dataScope === sc
+                          ? 'bg-blue-50/70 text-[#0088ff] font-medium'
+                          : 'text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {sc}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Blue Add Candidate / Employee Button (Restricted to HR Admin) */}
+          {canManageEmployees && topContextTab !== 'offboarding' && (
+            <button
+              type="button"
+              onClick={() => {
+                if (topContextTab === 'employees') {
+                  setAddEmployeeWizardOpen(true);
+                } else {
+                  setAddCandidateOpen(true);
+                }
+              }}
+              className="px-3.5 py-1.5 bg-[#0088ff] hover:bg-[#0073d9] text-white text-xs font-medium rounded shadow-2xs transition-colors"
+            >
+              {topContextTab === 'employees' ? 'Add Employee' : 'Add Candidate'}
+            </button>
+          )}
 
           {/* Full Screen View Icon (08:06 of hr.webm) */}
           <button
@@ -1661,78 +1659,192 @@ export default function WorkforceDirectoryView({
           </button>
 
           {/* ... More Menu (Import / Export / History Export / Bulk File Upload) */}
-          <div className="relative" ref={moreRef}>
-            <input
-              ref={csvImportInputRef}
-              type="file"
-              accept=".csv,text/csv"
-              className="hidden"
-              onChange={handleCsvImportFile}
-            />
-            <input
-              ref={bulkUploadInputRef}
-              type="file"
-              multiple
-              className="hidden"
-              onChange={handleBulkFilesUpload}
-            />
-            <button
-              type="button"
-              onClick={() => setMoreActionsOpen(!moreActionsOpen)}
-              className="p-1.5 border border-slate-200 rounded bg-white text-slate-500 hover:text-slate-800"
-            >
-              <MoreHorizontal size={14} />
-            </button>
+          {canViewTeam && (
+            <div className="relative" ref={moreRef}>
+              <input
+                ref={csvImportInputRef}
+                type="file"
+                accept=".csv,text/csv"
+                className="hidden"
+                onChange={handleCsvImportFile}
+              />
+              <input
+                ref={bulkUploadInputRef}
+                type="file"
+                multiple
+                className="hidden"
+                onChange={handleBulkFilesUpload}
+              />
+              <button
+                type="button"
+                onClick={() => setMoreActionsOpen(!moreActionsOpen)}
+                className="p-1.5 border border-slate-200 rounded bg-white text-slate-500 hover:text-slate-800"
+              >
+                <MoreHorizontal size={14} />
+              </button>
 
-            {moreActionsOpen && (
-              <div className="absolute right-0 mt-1 w-44 bg-white rounded-md shadow-xl border border-slate-200 py-1.5 z-40 text-xs animate-fadeIn">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreActionsOpen(false);
-                    csvImportInputRef.current?.click();
-                  }}
-                  className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
-                >
-                  <Download size={13} className="text-slate-400 rotate-180" />
-                  <span>Import</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleExportCsv}
-                  className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
-                >
-                  <Upload size={13} className="text-slate-400" />
-                  <span>Export</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleExportCsv}
-                  className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
-                >
-                  <Upload size={13} className="text-slate-400" />
-                  <span>History Export</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreActionsOpen(false);
-                    bulkUploadInputRef.current?.click();
-                  }}
-                  className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
-                >
-                  <Upload size={13} className="text-slate-400" />
-                  <span>Bulk File Upload</span>
-                </button>
-              </div>
-            )}
-          </div>
+              {moreActionsOpen && (
+                <div className="absolute right-0 mt-1 w-44 bg-white rounded-md shadow-xl border border-slate-200 py-1.5 z-40 text-xs animate-fadeIn">
+                  {isHRAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreActionsOpen(false);
+                        csvImportInputRef.current?.click();
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
+                    >
+                      <Download size={13} className="text-slate-400 rotate-180" />
+                      <span>Import</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
+                  >
+                    <Upload size={13} className="text-slate-400" />
+                    <span>Export</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
+                  >
+                    <Upload size={13} className="text-slate-400" />
+                    <span>History Export</span>
+                  </button>
+                  {isHRAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreActionsOpen(false);
+                        bulkUploadInputRef.current?.click();
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
+                    >
+                      <Upload size={13} className="text-slate-400" />
+                      <span>Bulk File Upload</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
       {/* Main Content Area: Table + Optional Right Filter Panel */}
       <div className="flex-1 p-3.5 overflow-hidden flex flex-col relative">
         {dirSubMode === 'records' ? (() => {
+          if (!canViewTeam && topContextTab === 'onboarding') {
+            return (
+              <div className="flex-1 bg-white rounded-md border border-slate-200 shadow-2xs overflow-y-auto p-6 space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">My Onboarding Checklist</h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Complete your assigned pre-boarding, induction, and compliance milestones.
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded bg-blue-50 text-[#0088ff] text-xs font-semibold">
+                    {myPersonalOnboardingTasks.filter((t) => t.status === 'COMPLETED' || t.status === 'WAIVED').length} / {myPersonalOnboardingTasks.length} Completed
+                  </span>
+                </div>
+                {myPersonalOnboardingTasks.length === 0 ? (
+                  <NdakalaEmptyState
+                    title="All onboarding tasks completed"
+                    subtitle="Your employee onboarding and induction checklist is up to date."
+                  />
+                ) : (
+                  <div className="space-y-2.5">
+                    {myPersonalOnboardingTasks.map((t) => (
+                      <div key={t.id} className="p-3.5 rounded-md border border-slate-200 flex items-center justify-between gap-4 text-xs">
+                        <div>
+                          <p className="font-semibold text-slate-800">{t.taskTitle}</p>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            Owner: {t.ownerType} • Status: {t.status}
+                            {t.dueDate ? ` • Due: ${String(t.dueDate).slice(0, 10)}` : ''}
+                          </p>
+                        </div>
+                        {t.status !== 'COMPLETED' && t.status !== 'WAIVED' ? (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await apiPatch(`/api/v1/onboarding-tasks/${t.id}`, {
+                                  status: 'COMPLETED',
+                                  completionNotes: 'Completed by employee in Onboarding view',
+                                });
+                                notify(`Completed: ${t.taskTitle}`);
+                                loadDirectoryData();
+                              } catch (err) {
+                                notify(err?.message || 'Unable to complete task', 'error');
+                              }
+                            }}
+                            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-medium"
+                          >
+                            Mark Complete
+                          </button>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded bg-emerald-50 text-emerald-700 font-semibold text-[11px]">
+                            {t.status}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          }
+
+          if (topContextTab === 'employees' && empDisplayView === 'tree') {
+            return (
+              <div className="flex-1 bg-white rounded-md border border-slate-200 shadow-2xs overflow-y-auto p-5">
+                <InteractiveOrgChart employees={employees} departments={departments} />
+              </div>
+            );
+          }
+
+          if (topContextTab === 'employees' && empDisplayView === 'cards') {
+            return (
+              <div className="flex-1 bg-white rounded-md border border-slate-200 shadow-2xs overflow-y-auto p-5">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                  {scopedRows.map((row) => (
+                    <div
+                      key={row.id}
+                      onClick={() => openEmployeeDrawer(row)}
+                      className="p-4 rounded-md border border-slate-200 hover:border-[#0088ff] cursor-pointer transition-colors bg-white text-xs space-y-2.5 shadow-2xs"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-lg bg-blue-50 text-[#0088ff] font-semibold flex items-center justify-center text-xs shrink-0">
+                          {`${(row.firstName || 'E')[0]}${(row.lastName || 'M')[0]}`.toUpperCase()}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold text-slate-900 truncate">
+                            {row.firstName} {row.lastName}
+                          </p>
+                          <p className="text-[11px] text-slate-500 truncate">{row.jobTitle}</p>
+                        </div>
+                      </div>
+                      <div className="pt-2 border-t border-slate-100 space-y-1 text-[11px] text-slate-500">
+                        <p className="truncate"><span className="text-slate-400">Department:</span> <strong className="text-slate-700 font-medium">{row.department}</strong></p>
+                        <p className="truncate"><span className="text-slate-400">Email:</span> {row.officialEmail || row.email}</p>
+                        <div className="flex items-center justify-between pt-1">
+                          <span className="font-mono text-slate-400">{row.employeeNumber || 'STAFF'}</span>
+                          <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
+                            {row.status || 'ACTIVE'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          }
+
           const activeColumns =
             activeCustomView?.columns?.length > 0
               ? activeCustomView.columns
@@ -1881,7 +1993,7 @@ export default function WorkforceDirectoryView({
         </div>
           );
         })() : (
-        <div className="flex-1 bg-white rounded-md border border-slate-200 shadow-2xs overflow-y-auto p-5 space-y-5 text-xs">
+        <div className="flex-1 bg-white rounded-md border border-slate-200 shadow-2xs overflow-y-auto p-5 space-y-5 text-[13px]">
           {dirSubMode === 'ict' && (
             <div className="space-y-5">
               <div className="flex items-center justify-between border-b border-slate-200 pb-3">
@@ -2058,7 +2170,7 @@ export default function WorkforceDirectoryView({
           {dirSubMode === 'requisitions' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               <div className="space-y-3 border border-slate-200 rounded p-4">
-                <h3 className="text-sm font-semibold text-slate-800">Staff Requisition (Form 1)</h3>
+                <h3 className="text-sm font-semibold text-slate-800">Staff Requisition</h3>
                 <div className="grid grid-cols-2 gap-2">
                   <select value={reqForm.departmentId} onChange={(e) => setReqForm({ ...reqForm, departmentId: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded bg-white">
                     {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
@@ -2096,32 +2208,34 @@ export default function WorkforceDirectoryView({
                         <div className="font-semibold text-slate-800">{r.positionTitle} ({r.department?.name})</div>
                         <div className="text-[11px] text-slate-500">Status: {r.status} • Headcount: {r.headcount}</div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            await apiPost(`/api/v1/workforce/requisitions/${r.id}/review`, {
-                              stage: 'HR',
-                              decision: 'APPROVE',
-                              comments: 'Approved via Workforce Operations',
-                            });
-                            notify('Requisition HR approval recorded.');
-                            loadOperationsTabData('requisitions');
-                          } catch (err) {
-                            notify(err?.message || 'Approval failed', 'error');
-                          }
-                        }}
-                        className="px-2.5 py-1 bg-emerald-600 text-white rounded text-[11px]"
-                      >
-                        Approve Stage
-                      </button>
+                      {isHRAdmin && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await apiPost(`/api/v1/workforce/requisitions/${r.id}/review`, {
+                                stage: 'HR',
+                                decision: 'APPROVE',
+                                comments: 'Approved via Workforce Operations',
+                              });
+                              notify('Requisition HR approval recorded.');
+                              loadOperationsTabData('requisitions');
+                            } catch (err) {
+                              notify(err?.message || 'Approval failed', 'error');
+                            }
+                          }}
+                          className="px-2.5 py-1 bg-emerald-600 text-white rounded text-[11px]"
+                        >
+                          Approve Stage
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
               </div>
 
               <div className="space-y-3 border border-slate-200 rounded p-4">
-                <h3 className="text-sm font-semibold text-slate-800">Post-Recruitment Manager Survey (Form 2)</h3>
+                <h3 className="text-sm font-semibold text-slate-800">Post-Recruitment Manager Survey</h3>
                 {surveyMetrics && (
                   <div className="p-2.5 bg-blue-50/60 border border-blue-200 rounded text-[11px] text-slate-700">
                     Responses: <b>{surveyMetrics.totalResponses ?? 0}</b> • Avg Overall: <b>{surveyMetrics.averages?.overallExperience ?? '-'}</b>
@@ -2158,7 +2272,7 @@ export default function WorkforceDirectoryView({
           {dirSubMode === 'transfers' && (
             <div className="space-y-4">
               <div className="border border-slate-200 rounded p-4 space-y-3">
-                <h3 className="text-sm font-semibold text-slate-800">Internal Transfer Request (With Leave Carry-Over Check)</h3>
+                <h3 className="text-sm font-semibold text-slate-800">Internal Transfer Request</h3>
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
                   <select value={transferForm.employeeId} onChange={(e) => setTransferForm({ ...transferForm, employeeId: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded bg-white">
                     {employees.map((em) => <option key={em.id} value={em.id}>{em.firstName || em.fullName} {em.lastName || ''}</option>)}
@@ -2198,7 +2312,7 @@ export default function WorkforceDirectoryView({
                       <div className="font-semibold text-slate-800">{tr.employee?.firstName} {tr.employee?.lastName} • {tr.status}</div>
                       <div className="text-[11px] text-slate-500">Effective: {String(tr.effectiveDate).slice(0, 10)} • {tr.reason}</div>
                     </div>
-                    {tr.status === 'PENDING' && (
+                    {isHRAdmin && tr.status === 'PENDING' && (
                       <div className="flex gap-1.5">
                         <button
                           type="button"
@@ -2240,127 +2354,288 @@ export default function WorkforceDirectoryView({
 
           {dirSubMode === 'separation' && (
             <div className="space-y-4">
-              <div className="border border-slate-200 rounded p-4 space-y-3">
-                <h3 className="text-sm font-semibold text-slate-800">Initiate Offboarding / Separation</h3>
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-                  <select value={sepForm.employeeId} onChange={(e) => setSepForm({ ...sepForm, employeeId: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded bg-white">
-                    {employees.map((em) => <option key={em.id} value={em.id}>{em.firstName || em.fullName} {em.lastName || ''}</option>)}
-                  </select>
-                  <select value={sepForm.triggerType} onChange={(e) => setSepForm({ ...sepForm, triggerType: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded bg-white">
-                    {['RESIGNATION', 'CONTRACT_EXPIRY', 'MUTUAL_AGREEMENT', 'REDUNDANCY', 'RETIREMENT', 'DISMISSAL'].map((t) => <option key={t} value={t}>{t}</option>)}
-                  </select>
-                  <input type="date" value={sepForm.noticeDate} onChange={(e) => setSepForm({ ...sepForm, noticeDate: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded" />
-                  <input type="date" value={sepForm.effectiveDate} onChange={(e) => setSepForm({ ...sepForm, effectiveDate: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded" />
+              <div className="border border-slate-200 rounded-lg p-5 space-y-3 bg-white">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      {isHRAdmin ? 'Initiate Offboarding / Separation' : 'Submit Resignation Notice'}
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {isHRAdmin
+                        ? 'Trigger exit clearance checklists, final settlement calculation, and Certificate of Service issuance.'
+                        : 'Submit official notice of resignation and track your departmental handover clearance.'}
+                    </p>
+                  </div>
                 </div>
-                <input type="text" placeholder="Separation reason (min 5 chars)" value={sepForm.reason} onChange={(e) => setSepForm({ ...sepForm, reason: e.target.value })} className="w-full px-2.5 py-1.5 border border-slate-300 rounded" />
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                  {isHRAdmin ? (
+                    <select
+                      value={sepForm.employeeId}
+                      onChange={(e) => setSepForm({ ...sepForm, employeeId: e.target.value })}
+                      className="px-2.5 py-2 border border-slate-300 rounded bg-white"
+                    >
+                      {employees.map((em) => (
+                        <option key={em.id} value={em.id}>
+                          {em.firstName || em.fullName} {em.lastName || ''}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="px-2.5 py-2 border border-slate-200 rounded bg-slate-50 text-slate-700 font-medium">
+                      {currentUser?.fullName || currentUser?.name || currentUser?.email}
+                    </div>
+                  )}
+
+                  {isHRAdmin ? (
+                    <select
+                      value={sepForm.triggerType}
+                      onChange={(e) => setSepForm({ ...sepForm, triggerType: e.target.value })}
+                      className="px-2.5 py-2 border border-slate-300 rounded bg-white"
+                    >
+                      {['RESIGNATION', 'CONTRACT_EXPIRY', 'MUTUAL_AGREEMENT', 'REDUNDANCY', 'RETIREMENT', 'DISMISSAL'].map((t) => (
+                        <option key={t} value={t}>{t}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="px-2.5 py-2 border border-slate-200 rounded bg-slate-50 text-slate-700 font-medium">
+                      RESIGNATION
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-0.5">Notice Date</label>
+                    <input
+                      type="date"
+                      value={sepForm.noticeDate}
+                      onChange={(e) => setSepForm({ ...sepForm, noticeDate: e.target.value })}
+                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-0.5">Intended Last Working Day</label>
+                    <input
+                      type="date"
+                      value={sepForm.effectiveDate}
+                      onChange={(e) => setSepForm({ ...sepForm, effectiveDate: e.target.value, intendedLastDay: e.target.value })}
+                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded"
+                    />
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  placeholder="Reason / handover notes (min 5 chars)"
+                  value={sepForm.reason}
+                  onChange={(e) => setSepForm({ ...sepForm, reason: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded text-xs"
+                />
                 <button
                   type="button"
                   onClick={async () => {
                     try {
-                      await apiPost('/api/v1/separation/initiate', sepForm);
-                      notify('Separation process initiated and clearance checklist generated.');
+                      const targetEmpId = isHRAdmin ? sepForm.employeeId : (currentUser?.employeeId || sepForm.employeeId);
+                      const targetTrigger = isHRAdmin ? sepForm.triggerType : 'RESIGNATION';
+                      await apiPost('/api/v1/separation/initiate', {
+                        ...sepForm,
+                        employeeId: targetEmpId,
+                        triggerType: targetTrigger,
+                        intendedLastDay: sepForm.effectiveDate,
+                      });
+                      notify(isHRAdmin ? 'Separation initiated and clearance checklist generated.' : 'Resignation notice submitted.');
                       loadOperationsTabData('separation');
                     } catch (err) {
                       notify(err?.message || 'Failed to initiate separation', 'error');
                     }
                   }}
-                  className="px-3.5 py-1.5 bg-[#0088ff] text-white rounded font-medium"
+                  className="px-4 py-1.5 bg-[#0088ff] hover:bg-[#0073d9] text-white text-xs rounded font-medium"
                 >
-                  Initiate Separation
+                  {isHRAdmin ? 'Initiate Separation' : 'Submit Resignation Notice'}
                 </button>
               </div>
-              <div className="space-y-2">
-                {separations.map((s) => (
-                  <div key={s.id} className="p-3 border border-slate-200 rounded space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="font-semibold text-slate-800">{s.employee?.firstName} {s.employee?.lastName} • {s.triggerType} ({s.status})</div>
-                        <div className="text-[11px] text-slate-500">Effective: {s.effectiveDate} • {s.reason}</div>
-                      </div>
-                      <div className="flex gap-1.5">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const detail = await apiGet(`/api/v1/separation/${s.id}`).catch(() => s);
-                            setSelectedSepDetail(detail);
-                          }}
-                          className="px-2.5 py-1 border border-slate-300 rounded text-[11px]"
-                        >
-                          View Clearance & Exit
-                        </button>
-                        {s.status !== 'COMPLETED' && (
+
+              <div className="space-y-2.5">
+                {separations.length === 0 ? (
+                  <div className="p-8 border border-slate-200 rounded-lg text-center text-xs text-slate-400">
+                    No active offboarding or separation records found.
+                  </div>
+                ) : (
+                  separations.map((s) => (
+                    <div key={s.id} className="p-4 border border-slate-200 rounded-lg bg-white space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <div className="font-semibold text-slate-900 text-xs">
+                            {s.employee?.firstName} {s.employee?.lastName}{' '}
+                            {s.employee?.employeeNumber && <span className="font-mono text-slate-400">({s.employee.employeeNumber})</span>}
+                            <span className="ml-2 px-2 py-0.5 rounded bg-blue-50 text-[#0088ff] text-[11px] font-semibold">
+                              {s.triggerType}
+                            </span>
+                            <span className={`ml-1.5 px-2 py-0.5 rounded text-[11px] font-semibold ${s.status === 'COMPLETED' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+                              {s.status}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-1">
+                            Last Working Day: <b>{String(s.effectiveDate || '').slice(0, 10)}</b> • Reason: {s.reason}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const detail = await apiGet(`/api/v1/separation/${s.id}`).catch(() => s);
+                              setSelectedSepDetail(detail);
+                            }}
+                            className="px-3 py-1.5 border border-slate-300 hover:border-[#0088ff] text-slate-700 rounded text-xs font-medium"
+                          >
+                            View Clearance & Settlement
+                          </button>
                           <button
                             type="button"
                             onClick={async () => {
                               try {
-                                await apiPost(`/api/v1/separation/${s.id}/finalize`, {});
-                                notify('Separation finalized and Certificate of Service issued.');
-                                loadOperationsTabData('separation');
+                                await apiDownload(
+                                  `/api/v1/separation/${s.id}/certificate-pdf`,
+                                  `Certificate_of_Service_${s.employee?.employeeNumber || s.id}.pdf`,
+                                );
+                                notify('Certificate of Service PDF downloaded.');
                               } catch (err) {
-                                notify(err?.message || 'Cannot finalize yet', 'error');
+                                notify(err?.message || 'Unable to download Certificate of Service', 'error');
                               }
                             }}
-                            className="px-2.5 py-1 bg-emerald-600 text-white rounded text-[11px]"
+                            className="px-3 py-1.5 border border-[#0088ff] text-[#0088ff] hover:bg-blue-50 rounded text-xs font-medium flex items-center gap-1"
                           >
-                            Finalize & Issue CoS
+                            <Download size={12} />
+                            <span>Certificate of Service</span>
                           </button>
-                        )}
+                          {isHRAdmin && s.status !== 'COMPLETED' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await apiPost(`/api/v1/separation/${s.id}/finalize`, {});
+                                  notify('Separation finalized and Certificate of Service issued.');
+                                  loadOperationsTabData('separation');
+                                } catch (err) {
+                                  notify(err?.message || 'Cannot finalize yet', 'error');
+                                }
+                              }}
+                              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-medium"
+                            >
+                              Finalize Offboarding
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
+
               {selectedSepDetail && (
-                <div className="p-4 border border-blue-200 bg-blue-50/30 rounded space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-semibold text-slate-800">Clearance Checklist & Exit Interview</h4>
-                    <button type="button" onClick={() => setSelectedSepDetail(null)} className="text-slate-500 hover:text-slate-800"><X size={14} /></button>
+                <div className="p-5 border border-blue-200 bg-blue-50/30 rounded-lg space-y-4 text-xs">
+                  <div className="flex items-center justify-between border-b border-blue-100 pb-3">
+                    <div>
+                      <h4 className="font-semibold text-slate-900 text-sm">
+                        Offboarding Clearance, Exit Interview & Final Settlement — {selectedSepDetail.employee?.firstName} {selectedSepDetail.employee?.lastName}
+                      </h4>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Departmental handover status and final settlement parameters.
+                      </p>
+                    </div>
+                    <button type="button" onClick={() => setSelectedSepDetail(null)} className="text-slate-500 hover:text-slate-800">
+                      <X size={15} />
+                    </button>
                   </div>
-                  {(selectedSepDetail.clearanceItems || []).map((ci) => (
-                    <div key={ci.id} className="flex items-center justify-between p-2 bg-white border border-slate-200 rounded">
-                      <span>{ci.department}: {ci.itemDescription}</span>
+
+                  {/* Statutory Final Settlement Summary Strip */}
+                  {selectedSepDetail.settlementSummary && (
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                      <div className="p-3 bg-white rounded border border-slate-200">
+                        <span className="text-[11px] text-slate-400 block">Notice Served / Required</span>
+                        <span className="text-sm font-semibold text-slate-900">
+                          {selectedSepDetail.settlementSummary.noticeServedDays} / {selectedSepDetail.settlementSummary.noticeRequiredDays} days
+                        </span>
+                      </div>
+                      <div className="p-3 bg-white rounded border border-slate-200">
+                        <span className="text-[11px] text-slate-400 block">Unused Leave Encashment</span>
+                        <span className="text-sm font-semibold text-[#0088ff]">
+                          {selectedSepDetail.settlementSummary.unusedAnnualLeaveDays} days
+                        </span>
+                      </div>
+                      <div className="p-3 bg-white rounded border border-slate-200">
+                        <span className="text-[11px] text-slate-400 block">Clearance Progress</span>
+                        <span className="text-sm font-semibold text-emerald-700">
+                          {selectedSepDetail.settlementSummary.completedClearanceItems} / {selectedSepDetail.settlementSummary.totalClearanceItems} Cleared
+                        </span>
+                      </div>
+                      <div className="p-3 bg-white rounded border border-slate-200">
+                        <span className="text-[11px] text-slate-400 block">Asset/Clearance Deductions</span>
+                        <span className="text-sm font-semibold text-slate-900">
+                          KES {Number(selectedSepDetail.settlementSummary.totalClearanceDeductionsKes || 0).toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Departmental Clearance Checklist */}
+                  <div className="space-y-2">
+                    <h5 className="font-semibold text-slate-800">Departmental Clearance Handover Checklist</h5>
+                    {(selectedSepDetail.clearanceItems || []).map((ci) => (
+                      <div key={ci.id} className="flex items-center justify-between p-2.5 bg-white border border-slate-200 rounded">
+                        <div>
+                          <span className="font-semibold text-slate-800">{ci.departmentRole || ci.department}:</span>{' '}
+                          <span className="text-slate-700">{ci.description || ci.itemDescription || ci.itemKey}</span>
+                        </div>
+                        {isHRAdmin ? (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await apiPatch(`/api/v1/separation/${selectedSepDetail.id}/clearance/${ci.id}`, {
+                                  isCompleted: !ci.isCompleted,
+                                  notes: 'Verified by owner department',
+                                });
+                                const refreshed = await apiGet(`/api/v1/separation/${selectedSepDetail.id}`);
+                                setSelectedSepDetail(refreshed);
+                                notify('Clearance item updated.');
+                              } catch (err) {
+                                notify(err?.message || 'Update failed', 'error');
+                              }
+                            }}
+                            className={`px-2.5 py-1 rounded text-[11px] font-medium ${ci.isCompleted ? 'bg-emerald-600 text-white' : 'border border-slate-300 text-slate-700 hover:bg-slate-50'}`}
+                          >
+                            {ci.isCompleted ? 'Cleared ✓' : 'Mark Cleared'}
+                          </button>
+                        ) : (
+                          <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${ci.isCompleted ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+                            {ci.isCompleted ? 'Cleared' : 'Pending'}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {isHRAdmin && (
+                    <div className="p-3.5 bg-white border border-slate-200 rounded space-y-2.5">
+                      <h5 className="font-semibold text-slate-800">Conduct Exit Interview</h5>
+                      <input type="text" placeholder="Primary reason for leaving" value={exitInterviewForm.primaryReason} onChange={(e) => setExitInterviewForm({ ...exitInterviewForm, primaryReason: e.target.value })} className="w-full px-2.5 py-1.5 border border-slate-300 rounded" />
+                      <textarea rows={2} placeholder="Exit interview notes & feedback (min 5 chars)" value={exitInterviewForm.confidentialComments} onChange={(e) => setExitInterviewForm({ ...exitInterviewForm, confidentialComments: e.target.value })} className="w-full px-2.5 py-1.5 border border-slate-300 rounded" />
                       <button
                         type="button"
                         onClick={async () => {
                           try {
-                            await apiPatch(`/api/v1/separation/${selectedSepDetail.id}/clearance/${ci.id}`, {
-                              isCompleted: !ci.isCompleted,
-                              notes: 'Verified by owner department',
-                            });
+                            await apiPost(`/api/v1/separation/${selectedSepDetail.id}/exit-interview`, exitInterviewForm);
+                            notify('Exit interview recorded.');
                             const refreshed = await apiGet(`/api/v1/separation/${selectedSepDetail.id}`);
                             setSelectedSepDetail(refreshed);
-                            notify('Clearance item updated.');
                           } catch (err) {
-                            notify(err?.message || 'Update failed', 'error');
+                            notify(err?.message || 'Failed to save exit interview', 'error');
                           }
                         }}
-                        className={`px-2 py-1 rounded text-[11px] ${ci.isCompleted ? 'bg-emerald-600 text-white' : 'border border-slate-300 text-slate-700'}`}
+                        className="px-3 py-1.5 bg-slate-800 text-white rounded font-medium"
                       >
-                        {ci.isCompleted ? 'Cleared' : 'Mark Cleared'}
+                        Save Exit Interview
                       </button>
                     </div>
-                  ))}
-                  <div className="p-3 bg-white border border-slate-200 rounded space-y-2">
-                    <h5 className="font-semibold text-slate-700">Conduct Confidential Exit Interview</h5>
-                    <input type="text" placeholder="Primary reason" value={exitInterviewForm.primaryReason} onChange={(e) => setExitInterviewForm({ ...exitInterviewForm, primaryReason: e.target.value })} className="w-full px-2.5 py-1.5 border border-slate-300 rounded" />
-                    <textarea rows={2} placeholder="Confidential HR partner comments (min 5 chars)" value={exitInterviewForm.confidentialComments} onChange={(e) => setExitInterviewForm({ ...exitInterviewForm, confidentialComments: e.target.value })} className="w-full px-2.5 py-1.5 border border-slate-300 rounded" />
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          await apiPost(`/api/v1/separation/${selectedSepDetail.id}/exit-interview`, exitInterviewForm);
-                          notify('Exit interview securely recorded.');
-                          const refreshed = await apiGet(`/api/v1/separation/${selectedSepDetail.id}`);
-                          setSelectedSepDetail(refreshed);
-                        } catch (err) {
-                          notify(err?.message || 'Failed to save exit interview', 'error');
-                        }
-                      }}
-                      className="px-3 py-1.5 bg-slate-800 text-white rounded font-medium"
-                    >
-                      Save Exit Interview
-                    </button>
-                  </div>
+                  )}
                 </div>
               )}
             </div>
@@ -2534,7 +2809,7 @@ export default function WorkforceDirectoryView({
                     </h5>
                     <div className="flex flex-wrap gap-1.5">
                       {probationForms.map((pf) => (
-                        <span key={pf.id} className="px-2 py-0.5 bg-blue-50 text-[#0088ff] rounded text-[10px] font-medium">
+                        <span key={pf.id} className="px-2 py-0.5 bg-blue-50 text-[#0088ff] rounded text-[11px] font-medium">
                           {pf.name || pf.code}
                         </span>
                       ))}
@@ -2572,7 +2847,7 @@ export default function WorkforceDirectoryView({
                 />
               </div>
             </div>
-            <div className="flex-1 overflow-y-auto px-4 py-2 space-y-4 text-xs">
+            <div className="flex-1 overflow-y-auto px-4 py-2 space-y-4 text-[13px]">
               {/* System filters */}
               <div className="space-y-2.5">
                 <p className="font-semibold text-slate-700">System filters</p>
@@ -2712,7 +2987,7 @@ export default function WorkforceDirectoryView({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+            <div className="flex-1 overflow-y-auto p-5 space-y-4 text-[13px]">
               <div className="bg-white rounded-md border border-slate-200 p-5 space-y-4">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1.5">
@@ -2917,7 +3192,7 @@ export default function WorkforceDirectoryView({
                 {topContextTab === 'employees' ? 'Add Employee' : 'Add Candidate'}
               </h2>
               {draftSavedAt && (
-                <span className="px-2 py-0.5 text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full">
+                <span className="px-2 py-0.5 text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full">
                   Draft saved{' '}
                   {new Date(draftSavedAt).toLocaleTimeString([], {
                     hour: '2-digit',
@@ -2942,7 +3217,7 @@ export default function WorkforceDirectoryView({
             onSubmit={(e) => handleCandidateSubmit(e, false)}
             className="flex-1 flex flex-col overflow-hidden"
           >
-            <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+            <div className="flex-1 overflow-y-auto p-5 space-y-4 text-[13px]">
               {/* 1. Candidate Details Card (07:45 of hr.webm) */}
               <div className="bg-white rounded-md border border-slate-200 p-6">
                 <h3 className="text-sm font-semibold text-slate-800 pb-3 mb-5 border-b border-slate-100">
@@ -3093,7 +3368,7 @@ export default function WorkforceDirectoryView({
                           </p>
                         )}
                       </div>
-                      <div className="flex justify-between text-[10px] text-slate-400 mt-1">
+                      <div className="flex justify-between text-[11px] text-slate-400 mt-1">
                         <span>Files supported : JPG, PNG, GIF, JPEG</span>
                         <span>Max. size is 5 MB</span>
                       </div>
@@ -3726,7 +4001,21 @@ export default function WorkforceDirectoryView({
       )}
 
       {/* Selected Candidate / Employee Slide-Over Drawer (Full Backend Lifecycle 360) */}
-      {selectedRecord && (
+      {selectedRecord && (() => {
+        const isSelfRecord =
+          selectedRecord.id === currentUser?.employeeId ||
+          (selectedRecord.email && currentUser?.email && selectedRecord.email.toLowerCase() === currentUser.email.toLowerCase()) ||
+          (selectedRecord.officialEmail && currentUser?.email && selectedRecord.officialEmail.toLowerCase() === currentUser.email.toLowerCase());
+        const isDirectReportRecord =
+          isLineManager &&
+          (selectedRecord.rawEmployee?.managerId === currentUser?.employeeId ||
+            detailEmployee?.manager?.id === currentUser?.employeeId);
+        const canEditProfileSections = isHRAdmin || isSelfRecord;
+        const canViewSensitiveProfile = isHRAdmin || isSelfRecord;
+        const canManageLifecycleTabs = isHRAdmin || isDirectReportRecord || isSelfRecord;
+        const recordDirectReports = employees.filter((e) => e.managerId && e.managerId === selectedRecord.id);
+
+        return (
         <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30">
           <div className="w-full max-w-4xl bg-white h-full shadow-2xl flex flex-col animate-fadeIn">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
@@ -3738,7 +4027,7 @@ export default function WorkforceDirectoryView({
                   )}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  {selectedRecord.jobTitle} • {selectedRecord.department} • {selectedRecord.status}
+                  {selectedRecord.jobTitle} • {selectedRecord.department} • {selectedRecord.status || selectedRecord.onboardingStatus}
                 </p>
               </div>
               <button
@@ -3751,19 +4040,19 @@ export default function WorkforceDirectoryView({
             </div>
 
             {selectedRecord.rawEmployee && (
-              <div className="px-6 border-b border-slate-200 flex items-center gap-4 text-xs bg-slate-50">
+              <div className="px-6 border-b border-slate-200 flex items-center gap-4 text-xs bg-slate-50 overflow-x-auto">
                 {[
-                  { id: 'overview', label: 'Overview (10-Section Profile)' },
-                  { id: 'onboarding', label: 'Onboarding Tasks' },
-                  { id: 'probation', label: 'Probation Review & Decision' },
-                  { id: 'changes', label: 'Changes & Status' },
-                  { id: 'documents', label: 'Documents' },
+                  { id: 'overview', label: 'Profile Overview' },
+                  ...(canManageLifecycleTabs ? [{ id: 'onboarding', label: 'Onboarding Tasks' }] : []),
+                  ...(isHRAdmin || isDirectReportRecord ? [{ id: 'probation', label: 'Probation Review' }] : []),
+                  ...(isHRAdmin ? [{ id: 'changes', label: 'Changes & Status' }] : []),
+                  ...(canViewSensitiveProfile ? [{ id: 'documents', label: 'Documents' }] : []),
                 ].map((t) => (
                   <button
                     key={t.id}
                     type="button"
                     onClick={() => setDrawerTab(t.id)}
-                    className={`py-2.5 border-b-2 font-medium ${
+                    className={`py-2.5 border-b-2 font-medium whitespace-nowrap ${
                       drawerTab === t.id ? 'border-[#0088ff] text-[#0088ff]' : 'border-transparent text-slate-500 hover:text-slate-800'
                     }`}
                   >
@@ -3773,8 +4062,8 @@ export default function WorkforceDirectoryView({
               </div>
             )}
 
-            <div className="flex-1 overflow-y-auto p-6 space-y-4 text-xs">
-              {detailLoading && <p className="text-slate-400">Loading employee lifecycle record...</p>}
+            <div className="flex-1 overflow-y-auto p-6 space-y-4 text-[13px]">
+              {detailLoading && <p className="text-slate-400">Loading employee record...</p>}
 
               {drawerTab === 'overview' && (
                 selectedRecord.rawEmployee ? (
@@ -3782,17 +4071,25 @@ export default function WorkforceDirectoryView({
                     {/* Sticky Section Pill Navigator */}
                     <div className="sticky top-0 bg-white z-10 pb-2 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto">
                       {[
-                        { id: 'all', label: 'All 10 Sections' },
-                        { id: 'basic', label: '1. Basic Info' },
-                        { id: 'work', label: '2. Work & Org' },
-                        { id: 'hierarchy', label: '3. Hierarchy' },
-                        { id: 'personal', label: '4. Personal' },
-                        { id: 'contact', label: '5. Contact' },
-                        { id: 'experience', label: '6. Work Experience' },
-                        { id: 'education', label: '7. Education' },
-                        { id: 'dependents', label: '8. Dependents' },
-                        { id: 'statutory', label: '9. Statutory & Banking' },
-                        { id: 'documents', label: '10. Documents' },
+                        { id: 'all', label: 'All Sections' },
+                        { id: 'basic', label: 'Basic Info' },
+                        { id: 'work', label: 'Work & Org' },
+                        { id: 'hierarchy', label: 'Reporting Hierarchy' },
+                        ...(canViewSensitiveProfile || canViewTeam
+                          ? [
+                              { id: 'personal', label: 'Personal' },
+                              { id: 'contact', label: 'Contact' },
+                              { id: 'experience', label: 'Work Experience' },
+                              { id: 'education', label: 'Education' },
+                              { id: 'dependents', label: 'Dependents' },
+                            ]
+                          : []),
+                        ...(canViewSensitiveProfile
+                          ? [
+                              { id: 'statutory', label: 'Statutory & Banking' },
+                              { id: 'documents', label: 'Agreements' },
+                            ]
+                          : []),
                       ].map((sec) => (
                         <button
                           key={sec.id}
@@ -3813,12 +4110,9 @@ export default function WorkforceDirectoryView({
                     {(activeProfileSection === 'all' || activeProfileSection === 'basic') && (
                       <div className="p-4 bg-slate-50/70 border border-slate-200 rounded-lg space-y-3">
                         <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                          <h4 className="font-bold text-slate-800 text-xs flex items-center gap-2">
-                            <span className="w-5 h-5 rounded-full bg-[#0088ff] text-white flex items-center justify-center text-[10px]">1</span>
-                            Basic Information
-                          </h4>
+                          <h4 className="font-semibold text-slate-800 text-xs">Basic Information</h4>
                           <span className="font-mono text-[#0088ff] font-semibold bg-blue-50 px-2 py-0.5 rounded border border-blue-200 text-[11px]">
-                            {detailEmployee?.employeeNumber || selectedRecord.employeeNumber || 'NDA-2026-0005'}
+                            {detailEmployee?.employeeNumber || selectedRecord.employeeNumber || 'STAFF'}
                           </span>
                         </div>
                         <div className="grid grid-cols-3 gap-3">
@@ -3854,18 +4148,15 @@ export default function WorkforceDirectoryView({
                     {(activeProfileSection === 'all' || activeProfileSection === 'work') && (
                       <div className="p-4 bg-slate-50/70 border border-slate-200 rounded-lg space-y-3">
                         <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                          <h4 className="font-bold text-slate-800 text-xs flex items-center gap-2">
-                            <span className="w-5 h-5 rounded-full bg-[#0088ff] text-white flex items-center justify-center text-[10px]">2</span>
-                            Work & Organisational Information
-                          </h4>
-                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <h4 className="font-semibold text-slate-800 text-xs">Work Information</h4>
+                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                             {detailEmployee?.status || selectedRecord.status || 'ACTIVE'}
                           </span>
                         </div>
                         <div className="grid grid-cols-3 gap-3">
                           <div>
                             <span className="text-slate-400 block text-[11px]">Department</span>
-                            <span className="font-semibold text-slate-800">{detailEmployee?.department?.name || selectedRecord.department || 'Advisory & Strategy Consulting'}</span>
+                            <span className="font-semibold text-slate-800">{detailEmployee?.department?.name || selectedRecord.department || '-'}</span>
                           </div>
                           <div>
                             <span className="text-slate-400 block text-[11px]">Designation / Title</span>
@@ -3873,7 +4164,7 @@ export default function WorkforceDirectoryView({
                           </div>
                           <div>
                             <span className="text-slate-400 block text-[11px]">Location</span>
-                            <span className="font-medium text-slate-800">{detailEmployee?.location?.name || selectedRecord.location || 'Nairobi HQ - 246 Owashika Rd'}</span>
+                            <span className="font-medium text-slate-800">{detailEmployee?.location?.name || selectedRecord.location || 'Nairobi'}</span>
                           </div>
                           <div>
                             <span className="text-slate-400 block text-[11px]">Employment Category</span>
@@ -3882,12 +4173,12 @@ export default function WorkforceDirectoryView({
                           <div>
                             <span className="text-slate-400 block text-[11px]">Date of Joining</span>
                             <span className="font-medium text-slate-800">
-                              {detailEmployee?.startDate ? String(detailEmployee.startDate).slice(0, 10) : selectedRecord.dateOfJoining ? String(selectedRecord.dateOfJoining).slice(0, 10) : '2026-01-15'}
+                              {detailEmployee?.startDate ? String(detailEmployee.startDate).slice(0, 10) : selectedRecord.dateOfJoining ? String(selectedRecord.dateOfJoining).slice(0, 10) : '-'}
                             </span>
                           </div>
                           <div>
                             <span className="text-slate-400 block text-[11px]">Source of Hire</span>
-                            <span className="font-medium text-slate-800">Direct Recruitment</span>
+                            <span className="font-medium text-slate-800">{selectedRecord.sourceOfHire || 'Direct'}</span>
                           </div>
                         </div>
                       </div>
@@ -3897,29 +4188,29 @@ export default function WorkforceDirectoryView({
                     {(activeProfileSection === 'all' || activeProfileSection === 'hierarchy') && (
                       <div className="p-4 bg-slate-50/70 border border-slate-200 rounded-lg space-y-3">
                         <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                          <h4 className="font-bold text-slate-800 text-xs flex items-center gap-2">
-                            <span className="w-5 h-5 rounded-full bg-[#0088ff] text-white flex items-center justify-center text-[10px]">3</span>
-                            Hierarchy & Direct Reports
-                          </h4>
-                          <span className="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-medium">Reporting Chain</span>
+                          <h4 className="font-semibold text-slate-800 text-xs">Reporting Hierarchy</h4>
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                           <div className="p-3 bg-white border border-slate-200 rounded">
-                            <span className="text-slate-400 block text-[11px] mb-1">Direct Reporting Manager</span>
-                            <p className="font-bold text-slate-900">
+                            <span className="text-slate-400 block text-[11px] mb-1">Reporting To</span>
+                            <p className="font-semibold text-slate-900">
                               {detailEmployee?.manager
                                 ? `${detailEmployee.manager.firstName} ${detailEmployee.manager.lastName}`
-                                : 'Cyrus Ndakala'}
+                                : 'Managing Partner'}
                             </p>
-                            <span className="text-[10px] text-slate-500 font-mono">
-                              {detailEmployee?.manager?.employeeNumber || 'NDA-2026-0001'} • Managing Partner
+                            <span className="text-[11px] text-slate-500 font-mono">
+                              {detailEmployee?.manager?.employeeNumber || 'Executive Leadership'}
                             </span>
                           </div>
                           <div className="p-3 bg-white border border-slate-200 rounded">
                             <span className="text-slate-400 block text-[11px] mb-1">Direct Reportees</span>
-                            <p className="font-bold text-slate-900">3 Supervised Team Members</p>
-                            <span className="text-[10px] text-slate-500">
-                              Sarah Sanders, Rose Stacy, Kevin Parker
+                            <p className="font-semibold text-slate-900">
+                              {recordDirectReports.length} Team Member{recordDirectReports.length === 1 ? '' : 's'}
+                            </p>
+                            <span className="text-[11px] text-slate-500">
+                              {recordDirectReports.length > 0
+                                ? recordDirectReports.map((r) => `${r.firstName || ''} ${r.lastName || ''}`.trim()).join(', ')
+                                : 'No direct reportees assigned'}
                             </span>
                           </div>
                         </div>
@@ -3927,122 +4218,145 @@ export default function WorkforceDirectoryView({
                     )}
 
                     {/* Section 4: Personal Details */}
-                    {(activeProfileSection === 'all' || activeProfileSection === 'personal') && (
+                    {(canViewSensitiveProfile || canViewTeam) && (activeProfileSection === 'all' || activeProfileSection === 'personal') && (
                       <div className="p-4 bg-slate-50/70 border border-slate-200 rounded-lg space-y-3">
                         <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                          <h4 className="font-bold text-slate-800 text-xs flex items-center gap-2">
-                            <span className="w-5 h-5 rounded-full bg-[#0088ff] text-white flex items-center justify-center text-[10px]">4</span>
-                            Personal Details
-                          </h4>
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[10px] text-slate-400">Age:</span>
-                            <span className="font-bold text-[#0088ff] bg-blue-50 px-2 py-0.5 rounded border border-blue-200 text-[11px]">
-                              {computeAge(detailEmployee?.dateOfBirth || '1992-06-18')}
+                          <h4 className="font-semibold text-slate-800 text-xs">Personal Details</h4>
+                          {detailEmployee?.dateOfBirth && (
+                            <span className="font-semibold text-[#0088ff] bg-blue-50 px-2 py-0.5 rounded border border-blue-200 text-[11px]">
+                              Age: {computeAge(detailEmployee.dateOfBirth)}
                             </span>
-                            <span className="text-[9px] text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded font-medium">
-                              Auto-computed from DOB
-                            </span>
-                          </div>
+                          )}
                         </div>
                         <div className="grid grid-cols-3 gap-3">
                           <div>
                             <span className="text-slate-400 block text-[11px]">Date of Birth</span>
                             <span className="font-medium text-slate-800">
-                              {detailEmployee?.dateOfBirth ? String(detailEmployee.dateOfBirth).slice(0, 10) : '1992-06-18'}
+                              {detailEmployee?.dateOfBirth ? String(detailEmployee.dateOfBirth).slice(0, 10) : '-'}
                             </span>
                           </div>
                           <div>
                             <span className="text-slate-400 block text-[11px]">Gender</span>
-                            <span className="font-medium text-slate-800">{detailEmployee?.gender || 'Female'}</span>
+                            <span className="font-medium text-slate-800">{detailEmployee?.gender || selectedRecord.gender || '-'}</span>
                           </div>
                           <div>
                             <span className="text-slate-400 block text-[11px]">Marital Status</span>
-                            <span className="font-medium text-slate-800">Married</span>
+                            <span className="font-medium text-slate-800">{empPersonalMeta.maritalStatus || selectedRecord.maritalStatus || 'Single'}</span>
                           </div>
                           <div>
                             <span className="text-slate-400 block text-[11px]">Citizenship</span>
-                            <span className="font-medium text-slate-800">Kenyan</span>
+                            <span className="font-medium text-slate-800">{empPersonalMeta.citizenship || 'Kenyan'}</span>
                           </div>
                           <div className="col-span-2">
                             <span className="text-slate-400 block text-[11px]">Ask me about / Expertise</span>
-                            <span className="font-medium text-slate-800">IFRS 16, Tax Audits, Transfer Pricing, Financial Modeling</span>
-                          </div>
-                          <div className="col-span-3">
-                            <span className="text-slate-400 block text-[11px]">About Me</span>
-                            <p className="text-slate-700 bg-white p-2 rounded border border-slate-200 mt-1">
-                              Senior advisory and consulting professional specializing in corporate governance, public financial management, and statutory tax compliance across the East African region.
-                            </p>
+                            <span className="font-medium text-slate-800">{empPersonalMeta.expertise || selectedRecord.expertise || detailEmployee?.department?.name || '-'}</span>
                           </div>
                         </div>
                       </div>
                     )}
 
                     {/* Section 5: Contact Details & Addresses */}
-                    {(activeProfileSection === 'all' || activeProfileSection === 'contact') && (
+                    {(canViewSensitiveProfile || canViewTeam) && (activeProfileSection === 'all' || activeProfileSection === 'contact') && (
                       <div className="p-4 bg-slate-50/70 border border-slate-200 rounded-lg space-y-3">
                         <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                          <h4 className="font-bold text-slate-800 text-xs flex items-center gap-2">
-                            <span className="w-5 h-5 rounded-full bg-[#0088ff] text-white flex items-center justify-center text-[10px]">5</span>
-                            Contact Details & Addresses
-                          </h4>
-                          <span className="text-[10px] text-slate-500">Corporate & Emergency</span>
+                          <h4 className="font-semibold text-slate-800 text-xs">Contact Details</h4>
                         </div>
                         <div className="grid grid-cols-3 gap-3">
                           <div>
                             <span className="text-slate-400 block text-[11px]">Work Phone</span>
-                            <span className="font-mono text-slate-800">{detailEmployee?.phoneNumber || '+254 20 780 1200'}</span>
+                            <span className="font-mono text-slate-800">{detailEmployee?.phoneNumber || '-'}</span>
                           </div>
                           <div>
-                            <span className="text-slate-400 block text-[11px]">Personal Mobile</span>
-                            <span className="font-mono text-slate-800">+254 712 345 678</span>
+                            <span className="text-slate-400 block text-[11px]">Emergency Contact</span>
+                            <span className="font-medium text-slate-800">{detailEmployee?.emergencyContactName || '-'}</span>
                           </div>
                           <div>
-                            <span className="text-slate-400 block text-[11px]">Seating Location</span>
-                            <span className="font-medium text-slate-800">Floor 2, Pod B-04</span>
-                          </div>
-                          <div className="col-span-3 grid grid-cols-2 gap-3 pt-1 border-t border-slate-100">
-                            <div>
-                              <span className="text-slate-400 block text-[11px]">Present Address</span>
-                              <span className="font-medium text-slate-800">Riverside Drive, Apartment 4B, Westlands, Nairobi, Kenya</span>
-                            </div>
-                            <div>
-                              <span className="text-slate-400 block text-[11px]">Permanent Address</span>
-                              <span className="font-medium text-slate-800">P.O. Box 45200-00100, Nairobi, Kenya</span>
-                            </div>
+                            <span className="text-slate-400 block text-[11px]">Office Location</span>
+                            <span className="font-medium text-slate-800">{detailEmployee?.location?.name || 'Nairobi'}</span>
                           </div>
                         </div>
                       </div>
                     )}
 
                     {/* Section 6: Tabular Repeating Grid 1 - Work Experience */}
-                    {(activeProfileSection === 'all' || activeProfileSection === 'experience') && (
+                    {(canViewSensitiveProfile || canViewTeam) && (activeProfileSection === 'all' || activeProfileSection === 'experience') && (
                       <div className="p-4 bg-slate-50/70 border border-slate-200 rounded-lg space-y-3">
                         <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                          <h4 className="font-bold text-slate-800 text-xs flex items-center gap-2">
-                            <span className="w-5 h-5 rounded-full bg-[#0088ff] text-white flex items-center justify-center text-[10px]">6</span>
-                            Work Experience
-                          </h4>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEmpExperienceRows((prev) => [
-                                ...prev,
-                                {
-                                  id: `exp-${Date.now()}`,
-                                  company: 'New Enterprise Ltd',
-                                  title: 'Advisory Consultant',
-                                  from: '2024-06-01',
-                                  to: '2026-01-01',
-                                  relevant: true,
-                                },
-                              ]);
-                            }}
-                            className="px-2.5 py-1 bg-[#0088ff] hover:bg-[#0073d9] text-white text-[11px] font-semibold rounded shadow-2xs transition-colors flex items-center gap-1"
-                          >
-                            <Plus size={12} />
-                            Add Work Experience
-                          </button>
+                          <h4 className="font-semibold text-slate-800 text-xs">Work Experience</h4>
+                          {canEditProfileSections && (
+                            <button
+                              type="button"
+                              onClick={() => setAddingExp((v) => !v)}
+                              className="px-2.5 py-1 bg-[#0088ff] hover:bg-[#0073d9] text-white text-[11px] font-semibold rounded shadow-2xs transition-colors flex items-center gap-1"
+                            >
+                              <Plus size={12} />
+                              <span>{addingExp ? 'Cancel' : 'Add Work Experience'}</span>
+                            </button>
+                          )}
                         </div>
+
+                        {addingExp && (
+                          <div className="p-3 bg-white border border-blue-200 rounded-lg space-y-2.5 text-xs">
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                              <input
+                                type="text"
+                                placeholder="Company / Organization *"
+                                value={newExpForm.company}
+                                onChange={(e) => setNewExpForm({ ...newExpForm, company: e.target.value })}
+                                className="px-2.5 py-1.5 border border-slate-300 rounded"
+                              />
+                              <input
+                                type="text"
+                                placeholder="Job Title *"
+                                value={newExpForm.title}
+                                onChange={(e) => setNewExpForm({ ...newExpForm, title: e.target.value })}
+                                className="px-2.5 py-1.5 border border-slate-300 rounded"
+                              />
+                              <input
+                                type="date"
+                                value={newExpForm.from}
+                                onChange={(e) => setNewExpForm({ ...newExpForm, from: e.target.value })}
+                                className="px-2.5 py-1.5 border border-slate-300 rounded"
+                              />
+                              <input
+                                type="date"
+                                value={newExpForm.to}
+                                onChange={(e) => setNewExpForm({ ...newExpForm, to: e.target.value })}
+                                className="px-2.5 py-1.5 border border-slate-300 rounded"
+                              />
+                            </div>
+                            <div className="flex justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (!newExpForm.company.trim() || !newExpForm.title.trim()) {
+                                    notify('Company and Job Title are required.', 'error');
+                                    return;
+                                  }
+                                  const nextRows = [
+                                    ...empExperienceRows,
+                                    {
+                                      id: `exp-${Date.now()}`,
+                                      company: newExpForm.company.trim(),
+                                      title: newExpForm.title.trim(),
+                                      from: newExpForm.from,
+                                      to: newExpForm.to,
+                                      relevant: true,
+                                    },
+                                  ];
+                                  setEmpExperienceRows(nextRows);
+                                  setNewExpForm({ company: '', title: '', from: '2024-01-01', to: '2026-01-01', relevant: true });
+                                  setAddingExp(false);
+                                  await persistEmployeeProfileSections(selectedRecord.id, { workExperience: nextRows });
+                                }}
+                                className="px-3 py-1 bg-[#0088ff] text-white rounded font-medium"
+                              >
+                                Save Experience
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
                         <div className="overflow-x-auto border border-slate-200 rounded-lg bg-white">
                           <table className="w-full text-left text-xs border-collapse">
                             <thead>
@@ -4052,33 +4366,47 @@ export default function WorkforceDirectoryView({
                                 <th className="px-3 py-2">From Date</th>
                                 <th className="px-3 py-2">To Date</th>
                                 <th className="px-3 py-2 text-center">Relevant</th>
-                                <th className="px-3 py-2 text-center">Actions</th>
+                                {canEditProfileSections && <th className="px-3 py-2 text-center">Actions</th>}
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 text-slate-800">
-                              {empExperienceRows.map((exp) => (
-                                <tr key={exp.id} className="hover:bg-slate-50">
-                                  <td className="px-3 py-2 font-medium">{exp.company}</td>
-                                  <td className="px-3 py-2">{exp.title}</td>
-                                  <td className="px-3 py-2 font-mono text-[11px]">{exp.from}</td>
-                                  <td className="px-3 py-2 font-mono text-[11px]">{exp.to}</td>
-                                  <td className="px-3 py-2 text-center">
-                                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                      Yes
-                                    </span>
-                                  </td>
-                                  <td className="px-3 py-2 text-center">
-                                    <button
-                                      type="button"
-                                      onClick={() => setEmpExperienceRows((prev) => prev.filter((r) => r.id !== exp.id))}
-                                      title="Delete Row"
-                                      className="text-slate-400 hover:text-rose-600 transition-colors p-1"
-                                    >
-                                      <X size={14} />
-                                    </button>
+                              {empExperienceRows.length === 0 ? (
+                                <tr>
+                                  <td colSpan={canEditProfileSections ? 6 : 5} className="px-3 py-4 text-center text-slate-400">
+                                    No prior work experience rows recorded.
                                   </td>
                                 </tr>
-                              ))}
+                              ) : (
+                                empExperienceRows.map((exp) => (
+                                  <tr key={exp.id} className="hover:bg-slate-50">
+                                    <td className="px-3 py-2 font-medium">{exp.company}</td>
+                                    <td className="px-3 py-2">{exp.title}</td>
+                                    <td className="px-3 py-2 font-mono text-[11px]">{exp.from}</td>
+                                    <td className="px-3 py-2 font-mono text-[11px]">{exp.to}</td>
+                                    <td className="px-3 py-2 text-center">
+                                      <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        Yes
+                                      </span>
+                                    </td>
+                                    {canEditProfileSections && (
+                                      <td className="px-3 py-2 text-center">
+                                        <button
+                                          type="button"
+                                          onClick={async () => {
+                                            const nextRows = empExperienceRows.filter((r) => r.id !== exp.id);
+                                            setEmpExperienceRows(nextRows);
+                                            await persistEmployeeProfileSections(selectedRecord.id, { workExperience: nextRows });
+                                          }}
+                                          title="Delete Row"
+                                          className="text-slate-400 hover:text-rose-600 transition-colors p-1"
+                                        >
+                                          <X size={14} />
+                                        </button>
+                                      </td>
+                                    )}
+                                  </tr>
+                                ))
+                              )}
                             </tbody>
                           </table>
                         </div>
@@ -4086,33 +4414,85 @@ export default function WorkforceDirectoryView({
                     )}
 
                     {/* Section 7: Tabular Repeating Grid 2 - Education Details */}
-                    {(activeProfileSection === 'all' || activeProfileSection === 'education') && (
+                    {(canViewSensitiveProfile || canViewTeam) && (activeProfileSection === 'all' || activeProfileSection === 'education') && (
                       <div className="p-4 bg-slate-50/70 border border-slate-200 rounded-lg space-y-3">
                         <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                          <h4 className="font-bold text-slate-800 text-xs flex items-center gap-2">
-                            <span className="w-5 h-5 rounded-full bg-[#0088ff] text-white flex items-center justify-center text-[10px]">7</span>
-                            Education Details
-                          </h4>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEmpEducationRows((prev) => [
-                                ...prev,
-                                {
-                                  id: `edu-${Date.now()}`,
-                                  institute: 'Kenya School of Monetary Studies',
-                                  degree: 'Postgraduate Diploma',
-                                  specialization: 'Financial Analysis',
-                                  year: '2023',
-                                },
-                              ]);
-                            }}
-                            className="px-2.5 py-1 bg-[#0088ff] hover:bg-[#0073d9] text-white text-[11px] font-semibold rounded shadow-2xs transition-colors flex items-center gap-1"
-                          >
-                            <Plus size={12} />
-                            Add Education
-                          </button>
+                          <h4 className="font-semibold text-slate-800 text-xs">Education Details</h4>
+                          {canEditProfileSections && (
+                            <button
+                              type="button"
+                              onClick={() => setAddingEdu((v) => !v)}
+                              className="px-2.5 py-1 bg-[#0088ff] hover:bg-[#0073d9] text-white text-[11px] font-semibold rounded shadow-2xs transition-colors flex items-center gap-1"
+                            >
+                              <Plus size={12} />
+                              <span>{addingEdu ? 'Cancel' : 'Add Education'}</span>
+                            </button>
+                          )}
                         </div>
+
+                        {addingEdu && (
+                          <div className="p-3 bg-white border border-blue-200 rounded-lg space-y-2.5 text-xs">
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                              <input
+                                type="text"
+                                placeholder="Institute / University *"
+                                value={newEduForm.institute}
+                                onChange={(e) => setNewEduForm({ ...newEduForm, institute: e.target.value })}
+                                className="px-2.5 py-1.5 border border-slate-300 rounded"
+                              />
+                              <input
+                                type="text"
+                                placeholder="Degree / Qualification *"
+                                value={newEduForm.degree}
+                                onChange={(e) => setNewEduForm({ ...newEduForm, degree: e.target.value })}
+                                className="px-2.5 py-1.5 border border-slate-300 rounded"
+                              />
+                              <input
+                                type="text"
+                                placeholder="Specialization"
+                                value={newEduForm.specialization}
+                                onChange={(e) => setNewEduForm({ ...newEduForm, specialization: e.target.value })}
+                                className="px-2.5 py-1.5 border border-slate-300 rounded"
+                              />
+                              <input
+                                type="text"
+                                placeholder="Completion Year"
+                                value={newEduForm.year}
+                                onChange={(e) => setNewEduForm({ ...newEduForm, year: e.target.value })}
+                                className="px-2.5 py-1.5 border border-slate-300 rounded"
+                              />
+                            </div>
+                            <div className="flex justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (!newEduForm.institute.trim() || !newEduForm.degree.trim()) {
+                                    notify('Institute and Degree are required.', 'error');
+                                    return;
+                                  }
+                                  const nextRows = [
+                                    ...empEducationRows,
+                                    {
+                                      id: `edu-${Date.now()}`,
+                                      institute: newEduForm.institute.trim(),
+                                      degree: newEduForm.degree.trim(),
+                                      specialization: newEduForm.specialization.trim() || 'General',
+                                      year: newEduForm.year.trim() || '2024',
+                                    },
+                                  ];
+                                  setEmpEducationRows(nextRows);
+                                  setNewEduForm({ institute: '', degree: '', specialization: '', year: '2023' });
+                                  setAddingEdu(false);
+                                  await persistEmployeeProfileSections(selectedRecord.id, { education: nextRows });
+                                }}
+                                className="px-3 py-1 bg-[#0088ff] text-white rounded font-medium"
+                              >
+                                Save Education
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
                         <div className="overflow-x-auto border border-slate-200 rounded-lg bg-white">
                           <table className="w-full text-left text-xs border-collapse">
                             <thead>
@@ -4121,28 +4501,42 @@ export default function WorkforceDirectoryView({
                                 <th className="px-3 py-2">Degree / Qualification</th>
                                 <th className="px-3 py-2">Specialization</th>
                                 <th className="px-3 py-2">Year</th>
-                                <th className="px-3 py-2 text-center">Actions</th>
+                                {canEditProfileSections && <th className="px-3 py-2 text-center">Actions</th>}
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 text-slate-800">
-                              {empEducationRows.map((edu) => (
-                                <tr key={edu.id} className="hover:bg-slate-50">
-                                  <td className="px-3 py-2 font-medium">{edu.institute}</td>
-                                  <td className="px-3 py-2">{edu.degree}</td>
-                                  <td className="px-3 py-2 text-slate-600">{edu.specialization}</td>
-                                  <td className="px-3 py-2 font-mono text-[11px]">{edu.year}</td>
-                                  <td className="px-3 py-2 text-center">
-                                    <button
-                                      type="button"
-                                      onClick={() => setEmpEducationRows((prev) => prev.filter((r) => r.id !== edu.id))}
-                                      title="Delete Row"
-                                      className="text-slate-400 hover:text-rose-600 transition-colors p-1"
-                                    >
-                                      <X size={14} />
-                                    </button>
+                              {empEducationRows.length === 0 ? (
+                                <tr>
+                                  <td colSpan={canEditProfileSections ? 5 : 4} className="px-3 py-4 text-center text-slate-400">
+                                    No education records added yet.
                                   </td>
                                 </tr>
-                              ))}
+                              ) : (
+                                empEducationRows.map((edu) => (
+                                  <tr key={edu.id} className="hover:bg-slate-50">
+                                    <td className="px-3 py-2 font-medium">{edu.institute}</td>
+                                    <td className="px-3 py-2">{edu.degree}</td>
+                                    <td className="px-3 py-2 text-slate-600">{edu.specialization}</td>
+                                    <td className="px-3 py-2 font-mono text-[11px]">{edu.year}</td>
+                                    {canEditProfileSections && (
+                                      <td className="px-3 py-2 text-center">
+                                        <button
+                                          type="button"
+                                          onClick={async () => {
+                                            const nextRows = empEducationRows.filter((r) => r.id !== edu.id);
+                                            setEmpEducationRows(nextRows);
+                                            await persistEmployeeProfileSections(selectedRecord.id, { education: nextRows });
+                                          }}
+                                          title="Delete Row"
+                                          className="text-slate-400 hover:text-rose-600 transition-colors p-1"
+                                        >
+                                          <X size={14} />
+                                        </button>
+                                      </td>
+                                    )}
+                                  </tr>
+                                ))
+                              )}
                             </tbody>
                           </table>
                         </div>
@@ -4150,32 +4544,79 @@ export default function WorkforceDirectoryView({
                     )}
 
                     {/* Section 8: Tabular Repeating Grid 3 - Dependent Details */}
-                    {(activeProfileSection === 'all' || activeProfileSection === 'dependents') && (
+                    {(canViewSensitiveProfile || canViewTeam) && (activeProfileSection === 'all' || activeProfileSection === 'dependents') && (
                       <div className="p-4 bg-slate-50/70 border border-slate-200 rounded-lg space-y-3">
                         <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                          <h4 className="font-bold text-slate-800 text-xs flex items-center gap-2">
-                            <span className="w-5 h-5 rounded-full bg-[#0088ff] text-white flex items-center justify-center text-[10px]">8</span>
-                            Dependent Details
-                          </h4>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEmpDependentRows((prev) => [
-                                ...prev,
-                                {
-                                  id: `dep-${Date.now()}`,
-                                  name: 'Faith Ochieng',
-                                  relationship: 'Child',
-                                  dob: '2024-03-10',
-                                },
-                              ]);
-                            }}
-                            className="px-2.5 py-1 bg-[#0088ff] hover:bg-[#0073d9] text-white text-[11px] font-semibold rounded shadow-2xs transition-colors flex items-center gap-1"
-                          >
-                            <Plus size={12} />
-                            Add Dependent
-                          </button>
+                          <h4 className="font-semibold text-slate-800 text-xs">Dependent Details</h4>
+                          {canEditProfileSections && (
+                            <button
+                              type="button"
+                              onClick={() => setAddingDep((v) => !v)}
+                              className="px-2.5 py-1 bg-[#0088ff] hover:bg-[#0073d9] text-white text-[11px] font-semibold rounded shadow-2xs transition-colors flex items-center gap-1"
+                            >
+                              <Plus size={12} />
+                              <span>{addingDep ? 'Cancel' : 'Add Dependent'}</span>
+                            </button>
+                          )}
                         </div>
+
+                        {addingDep && (
+                          <div className="p-3 bg-white border border-blue-200 rounded-lg space-y-2.5 text-xs">
+                            <div className="grid grid-cols-3 gap-2">
+                              <input
+                                type="text"
+                                placeholder="Dependent Name *"
+                                value={newDepForm.name}
+                                onChange={(e) => setNewDepForm({ ...newDepForm, name: e.target.value })}
+                                className="px-2.5 py-1.5 border border-slate-300 rounded"
+                              />
+                              <select
+                                value={newDepForm.relationship}
+                                onChange={(e) => setNewDepForm({ ...newDepForm, relationship: e.target.value })}
+                                className="px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                              >
+                                <option value="Spouse">Spouse</option>
+                                <option value="Child">Child</option>
+                                <option value="Parent">Parent</option>
+                                <option value="Sibling">Sibling</option>
+                              </select>
+                              <input
+                                type="date"
+                                value={newDepForm.dob}
+                                onChange={(e) => setNewDepForm({ ...newDepForm, dob: e.target.value })}
+                                className="px-2.5 py-1.5 border border-slate-300 rounded"
+                              />
+                            </div>
+                            <div className="flex justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (!newDepForm.name.trim()) {
+                                    notify('Dependent Name is required.', 'error');
+                                    return;
+                                  }
+                                  const nextRows = [
+                                    ...empDependentRows,
+                                    {
+                                      id: `dep-${Date.now()}`,
+                                      name: newDepForm.name.trim(),
+                                      relationship: newDepForm.relationship,
+                                      dob: newDepForm.dob,
+                                    },
+                                  ];
+                                  setEmpDependentRows(nextRows);
+                                  setNewDepForm({ name: '', relationship: 'Spouse', dob: '1995-01-01' });
+                                  setAddingDep(false);
+                                  await persistEmployeeProfileSections(selectedRecord.id, { dependents: nextRows });
+                                }}
+                                className="px-3 py-1 bg-[#0088ff] text-white rounded font-medium"
+                              >
+                                Save Dependent
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
                         <div className="overflow-x-auto border border-slate-200 rounded-lg bg-white">
                           <table className="w-full text-left text-xs border-collapse">
                             <thead>
@@ -4183,74 +4624,82 @@ export default function WorkforceDirectoryView({
                                 <th className="px-3 py-2">Dependent Name</th>
                                 <th className="px-3 py-2">Relationship</th>
                                 <th className="px-3 py-2">Date of Birth</th>
-                                <th className="px-3 py-2 text-center">Actions</th>
+                                {canEditProfileSections && <th className="px-3 py-2 text-center">Actions</th>}
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 text-slate-800">
-                              {empDependentRows.map((dep) => (
-                                <tr key={dep.id} className="hover:bg-slate-50">
-                                  <td className="px-3 py-2 font-medium">{dep.name}</td>
-                                  <td className="px-3 py-2">{dep.relationship}</td>
-                                  <td className="px-3 py-2 font-mono text-[11px]">{dep.dob}</td>
-                                  <td className="px-3 py-2 text-center">
-                                    <button
-                                      type="button"
-                                      onClick={() => setEmpDependentRows((prev) => prev.filter((r) => r.id !== dep.id))}
-                                      title="Delete Row"
-                                      className="text-slate-400 hover:text-rose-600 transition-colors p-1"
-                                    >
-                                      <X size={14} />
-                                    </button>
+                              {empDependentRows.length === 0 ? (
+                                <tr>
+                                  <td colSpan={canEditProfileSections ? 4 : 3} className="px-3 py-4 text-center text-slate-400">
+                                    No dependents recorded.
                                   </td>
                                 </tr>
-                              ))}
+                              ) : (
+                                empDependentRows.map((dep) => (
+                                  <tr key={dep.id} className="hover:bg-slate-50">
+                                    <td className="px-3 py-2 font-medium">{dep.name}</td>
+                                    <td className="px-3 py-2">{dep.relationship}</td>
+                                    <td className="px-3 py-2 font-mono text-[11px]">{dep.dob}</td>
+                                    {canEditProfileSections && (
+                                      <td className="px-3 py-2 text-center">
+                                        <button
+                                          type="button"
+                                          onClick={async () => {
+                                            const nextRows = empDependentRows.filter((r) => r.id !== dep.id);
+                                            setEmpDependentRows(nextRows);
+                                            await persistEmployeeProfileSections(selectedRecord.id, { dependents: nextRows });
+                                          }}
+                                          title="Delete Row"
+                                          className="text-slate-400 hover:text-rose-600 transition-colors p-1"
+                                        >
+                                          <X size={14} />
+                                        </button>
+                                      </td>
+                                    )}
+                                  </tr>
+                                ))
+                              )}
                             </tbody>
                           </table>
                         </div>
                       </div>
                     )}
 
-                    {/* Section 9: Statutory & Kenyan Banking Details */}
-                    {(activeProfileSection === 'all' || activeProfileSection === 'statutory') && (
+                    {/* Section 9: Statutory & Banking Details */}
+                    {canViewSensitiveProfile && (activeProfileSection === 'all' || activeProfileSection === 'statutory') && (
                       <div className="p-4 bg-slate-50/70 border border-slate-200 rounded-lg space-y-3">
                         <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                          <h4 className="font-bold text-slate-800 text-xs flex items-center gap-2">
-                            <span className="w-5 h-5 rounded-full bg-[#0088ff] text-white flex items-center justify-center text-[10px]">9</span>
-                            Statutory & Banking Details (AES-256-GCM Vault)
-                          </h4>
-                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                            Masked Sensitive PII
-                          </span>
+                          <h4 className="font-semibold text-slate-800 text-xs">Statutory & Banking Details</h4>
                         </div>
                         <div className="grid grid-cols-4 gap-3">
                           <div>
                             <span className="text-slate-400 block text-[11px]">National ID / Passport</span>
                             <span className="font-mono font-semibold text-slate-800">
-                              {detailEmployee?.sensitive?.nationalId || '••••2849'}
+                              {detailEmployee?.sensitive?.nationalId || '—'}
                             </span>
                           </div>
                           <div>
                             <span className="text-slate-400 block text-[11px]">KRA PIN</span>
                             <span className="font-mono font-semibold text-slate-800">
-                              {detailEmployee?.sensitive?.kraPin || 'A009182374Z'}
+                              {detailEmployee?.sensitive?.kraPin || '—'}
                             </span>
                           </div>
                           <div>
                             <span className="text-slate-400 block text-[11px]">NSSF Number</span>
                             <span className="font-mono font-semibold text-slate-800">
-                              {detailEmployee?.sensitive?.nssfNumber || 'NSSF-847291'}
+                              {detailEmployee?.sensitive?.nssfNumber || '—'}
                             </span>
                           </div>
                           <div>
                             <span className="text-slate-400 block text-[11px]">SHIF Number</span>
                             <span className="font-mono font-semibold text-slate-800">
-                              {detailEmployee?.sensitive?.shifNumber || 'SHIF-092834'}
+                              {detailEmployee?.sensitive?.shifNumber || '—'}
                             </span>
                           </div>
                           <div className="col-span-2">
                             <span className="text-slate-400 block text-[11px]">Bank Name & Branch</span>
                             <span className="font-medium text-slate-800">
-                              {detailEmployee?.sensitive?.bankName || 'Standard Chartered Kenya'} - {detailEmployee?.sensitive?.bankBranch || 'Westlands Branch'}
+                              {detailEmployee?.sensitive?.bankName || '—'} {detailEmployee?.sensitive?.bankBranch ? `- ${detailEmployee.sensitive.bankBranch}` : ''}
                             </span>
                           </div>
                           <div className="col-span-2">
@@ -4260,7 +4709,7 @@ export default function WorkforceDirectoryView({
                                 ? (detailEmployee.sensitive.masked
                                   ? '••••••••' + String(detailEmployee.sensitive.bankAccountNumber).slice(-4)
                                   : detailEmployee.sensitive.bankAccountNumber)
-                                : '••••••••3821'}
+                                : '—'}
                             </span>
                           </div>
                         </div>
@@ -4268,14 +4717,10 @@ export default function WorkforceDirectoryView({
                     )}
 
                     {/* Section 10: Documents & Agreements */}
-                    {(activeProfileSection === 'all' || activeProfileSection === 'documents') && (
+                    {canViewSensitiveProfile && (activeProfileSection === 'all' || activeProfileSection === 'documents') && (
                       <div className="p-4 bg-slate-50/70 border border-slate-200 rounded-lg space-y-3">
                         <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                          <h4 className="font-bold text-slate-800 text-xs flex items-center gap-2">
-                            <span className="w-5 h-5 rounded-full bg-[#0088ff] text-white flex items-center justify-center text-[10px]">10</span>
-                            Documents & Employment Agreements
-                          </h4>
-                          <span className="text-[10px] text-slate-500">M365 Vault Synchronized</span>
+                          <h4 className="font-semibold text-slate-800 text-xs">Employment Agreements</h4>
                         </div>
                         <div className="space-y-2">
                           {(detailEmployee?.agreements || [
@@ -4283,19 +4728,19 @@ export default function WorkforceDirectoryView({
                               id: 'agr-1',
                               version: 1,
                               employmentCategoryCode: 'PERMANENT',
-                              startDate: '2026-01-15',
+                              startDate: detailEmployee?.startDate || '2026-01-15',
                               jobTitle: selectedRecord.jobTitle || 'Associate',
                             },
                           ]).map((agr) => (
                             <div key={agr.id || agr.version} className="p-2.5 bg-white border border-slate-200 rounded flex items-center justify-between">
                               <div>
-                                <span className="font-bold text-slate-800">Employment Contract (v{agr.version || 1})</span>
-                                <p className="text-[10px] text-slate-500 font-mono">
+                                <span className="font-semibold text-slate-800">Employment Contract (v{agr.version || 1})</span>
+                                <p className="text-[11px] text-slate-500 font-mono">
                                   Category: {agr.employmentCategoryCode || 'PERMANENT'} • Effective: {String(agr.startDate || '2026-01-15').slice(0, 10)}
                                 </p>
                               </div>
-                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                Executed
+                              <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                Active
                               </span>
                             </div>
                           ))}
@@ -4304,23 +4749,135 @@ export default function WorkforceDirectoryView({
                     )}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-4 p-4 bg-slate-50 rounded border border-slate-200">
-                    <div>
-                      <p className="text-slate-400">Email ID</p>
-                      <p className="font-medium text-slate-800 mt-0.5">{selectedRecord.email}</p>
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
+                      <div>
+                        <p className="text-slate-400 text-[11px]">Candidate ID</p>
+                        <p className="font-mono font-semibold text-[#0088ff] mt-0.5">{selectedRecord.candidateId || selectedRecord.id}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-400 text-[11px]">Email ID</p>
+                        <p className="font-medium text-slate-800 mt-0.5">{selectedRecord.email}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-400 text-[11px]">Official Email</p>
+                        <p className="font-medium text-slate-800 mt-0.5">{selectedRecord.officialEmail}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-400 text-[11px]">Department</p>
+                        <p className="font-medium text-slate-800 mt-0.5">{selectedRecord.department}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-400 text-[11px]">Designation / Title</p>
+                        <p className="font-medium text-slate-800 mt-0.5">{selectedRecord.title || selectedRecord.jobTitle}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-400 text-[11px]">Tentative Joining Date</p>
+                        <p className="font-medium text-slate-800 mt-0.5">{selectedRecord.tentativeJoiningDate || selectedRecord.joiningDate}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-400 text-[11px]">Source of Hire</p>
+                        <p className="font-medium text-slate-800 mt-0.5">{selectedRecord.sourceOfHire}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-400 text-[11px]">Onboarding Status</p>
+                        <p className="font-semibold text-emerald-600 mt-0.5">{selectedRecord.onboardingStatus}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-400 text-[11px]">Location</p>
+                        <p className="font-medium text-slate-800 mt-0.5">{selectedRecord.location || 'Nairobi'}</p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-slate-400">Official Email</p>
-                      <p className="font-medium text-slate-800 mt-0.5">{selectedRecord.officialEmail}</p>
-                    </div>
-                    <div>
-                      <p className="text-slate-400">Onboarding Status</p>
-                      <p className="font-medium text-emerald-600 mt-0.5">{selectedRecord.onboardingStatus}</p>
-                    </div>
-                    <div>
-                      <p className="text-slate-400">Location</p>
-                      <p className="font-medium text-slate-800 mt-0.5">{selectedRecord.location || 'Nairobi'}</p>
-                    </div>
+
+                    {isHRAdmin && (
+                      <div className="p-4 bg-white border border-slate-200 rounded-lg flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-medium text-slate-600">Pre-Boarding Stage:</span>
+                          <select
+                            value={selectedRecord.onboardingStatus}
+                            onChange={async (e) => {
+                              const nextStatus = e.target.value;
+                              try {
+                                const updated = await apiPatch(`/api/v1/onboarding/candidates/${selectedRecord.id}`, {
+                                  onboardingStatus: nextStatus,
+                                });
+                                setCandidateRecords((prev) => prev.map((c) => (c.id === selectedRecord.id ? updated : c)));
+                                setSelectedRecord((prev) => ({ ...prev, onboardingStatus: nextStatus }));
+                                notify(`Candidate status updated to ${nextStatus}.`);
+                              } catch (err) {
+                                notify(err?.message || 'Failed to update status', 'error');
+                              }
+                            }}
+                            className="px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white"
+                          >
+                            <option value="Offer Sent">Offer Sent</option>
+                            <option value="Offer Accepted">Offer Accepted</option>
+                            <option value="In Progress">In Progress</option>
+                            <option value="Completed">Completed</option>
+                          </select>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          {selectedRecord.onboardingStatus !== 'Converted' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  const matchedDept =
+                                    departments.find((d) => d.name.toLowerCase() === (selectedRecord.department || '').toLowerCase()) ||
+                                    departments[0];
+                                  if (onCreateEmployee && matchedDept) {
+                                    const ok = await onCreateEmployee({
+                                      firstName: selectedRecord.firstName,
+                                      lastName: selectedRecord.lastName,
+                                      personalEmail: selectedRecord.email,
+                                      workEmail: selectedRecord.officialEmail || selectedRecord.email,
+                                      phoneNumber: (selectedRecord.phone || '+254700000000').replace(/\s+/g, ''),
+                                      employmentCategoryCode: categories.find((c) => c.status === 'ACTIVE')?.code || 'PERMANENT',
+                                      startDate: /^\d{4}-\d{2}-\d{2}$/.test(selectedRecord.joiningDate || '')
+                                        ? selectedRecord.joiningDate
+                                        : new Date().toISOString().slice(0, 10),
+                                      jobTitle: selectedRecord.title || 'Associate',
+                                      departmentId: matchedDept.id,
+                                    });
+                                    if (ok !== false) {
+                                      const updated = await apiPatch(`/api/v1/onboarding/candidates/${selectedRecord.id}`, {
+                                        onboardingStatus: 'Completed',
+                                      });
+                                      setCandidateRecords((prev) => prev.map((c) => (c.id === selectedRecord.id ? updated : c)));
+                                      setSelectedRecord(null);
+                                      notify(`Candidate ${selectedRecord.firstName} ${selectedRecord.lastName} converted to active Employee!`);
+                                      onRefreshAll && onRefreshAll();
+                                    }
+                                  }
+                                } catch (err) {
+                                  notify(err?.message || 'Failed to convert candidate', 'error');
+                                }
+                              }}
+                              className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-medium"
+                            >
+                              Convert to Employee
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await apiDelete(`/api/v1/onboarding/candidates/${selectedRecord.id}`);
+                                setCandidateRecords((prev) => prev.filter((c) => c.id !== selectedRecord.id));
+                                setSelectedRecord(null);
+                                notify('Candidate record removed.');
+                              } catch (err) {
+                                notify(err?.message || 'Failed to delete candidate', 'error');
+                              }
+                            }}
+                            className="px-3 py-1.5 border border-rose-300 text-rose-600 hover:bg-rose-50 rounded text-xs font-medium"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )
               )}
@@ -4347,7 +4904,7 @@ export default function WorkforceDirectoryView({
                               <div className="font-medium text-slate-800 flex items-center gap-2 flex-wrap">
                                 <span>{task.taskTitle}</span>
                                 {task.evidenceRequired && (
-                                  <span className="px-1.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 rounded text-[10px]">
+                                  <span className="px-1.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 rounded text-[11px]">
                                     Evidence Required
                                   </span>
                                 )}
@@ -4826,7 +5383,8 @@ export default function WorkforceDirectoryView({
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

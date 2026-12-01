@@ -23,7 +23,26 @@ export default function InteractiveOrgChart({ employees = [], departments = [], 
     e?.fullName || `${e?.firstName || ''} ${e?.lastName || ''}`.trim() || 'Team Member';
 
   const getEmpTitle = (e) =>
-    e?.position?.title || e?.jobTitle || e?.title || e?.designation || 'Specialist';
+    (e?.employeeNumber === 'SEED-0000' ? 'Managing Partner' : '') ||
+    e?.position?.title ||
+    e?.grade?.name ||
+    e?.jobTitle ||
+    e?.title ||
+    e?.designation ||
+    'Specialist';
+
+  const isExecutive = (e) => {
+    if (!e) return false;
+    if (e.employeeNumber === 'SEED-0000') return true;
+    const title = (e?.position?.title || e?.grade?.name || e?.jobTitle || e?.title || e?.designation || '').toLowerCase();
+    const grade = (e?.grade?.name || '').toLowerCase();
+    return (
+      title.includes('managing partner') ||
+      title.includes('partner') ||
+      grade.includes('partner') ||
+      grade.includes('c-level')
+    );
+  };
 
   const getEmpDept = (e) =>
     e?.department?.name || (typeof e?.department === 'string' ? e.department : '') || 'Advisory';
@@ -56,6 +75,15 @@ export default function InteractiveOrgChart({ employees = [], departments = [], 
     if (rootNodes.length === 0 && employees.length > 0) {
       rootNodes = [employees[0]];
     }
+
+    // Ensure apex leader (SEED-0000 / Executive) is prioritized as first root
+    rootNodes.sort((a, b) => {
+      if (a.employeeNumber === 'SEED-0000') return -1;
+      if (b.employeeNumber === 'SEED-0000') return 1;
+      if (isExecutive(a) && !isExecutive(b)) return -1;
+      if (!isExecutive(a) && isExecutive(b)) return 1;
+      return 0;
+    });
 
     return { roots: rootNodes, childrenMap: cMap };
   }, [employees]);
@@ -109,9 +137,9 @@ export default function InteractiveOrgChart({ employees = [], departments = [], 
           className={`relative group w-64 bg-white rounded-xl border-2 transition-all p-3.5 shadow-sm cursor-pointer select-none ${
             isMatched
               ? 'border-[#0088ff] ring-2 ring-blue-100 shadow-md scale-105'
-              : level === 0
+              : level === 0 && isExecutive(emp)
               ? 'border-indigo-600 bg-gradient-to-b from-slate-900 to-[#191f3a] text-white shadow-md'
-              : level === 1
+              : level === 1 || level === 0
               ? 'border-blue-500 bg-white hover:border-blue-600 hover:shadow-md'
               : 'border-slate-200 hover:border-blue-400 hover:shadow-md'
           }`}
@@ -119,19 +147,19 @@ export default function InteractiveOrgChart({ employees = [], departments = [], 
           {/* Level Pill */}
           <div className="flex items-center justify-between mb-2">
             <span
-              className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${
-                level === 0
+              className={`text-[11px] font-semibold px-2 py-0.5 rounded-full uppercase tracking-wider ${
+                level === 0 && isExecutive(emp)
                   ? 'bg-indigo-500 text-white'
-                  : level === 1
+                  : level === 1 || level === 0
                   ? 'bg-blue-100 text-blue-800'
                   : 'bg-slate-100 text-slate-600'
               }`}
             >
-              {level === 0 ? 'Firm Executive' : `Level ${level}`}
+              {level === 0 && isExecutive(emp) ? 'Firm Executive' : `Level ${level}`}
             </span>
             <span
               className={`text-[11px] font-mono font-medium ${
-                level === 0 ? 'text-slate-300' : 'text-slate-400'
+                level === 0 && isExecutive(emp) ? 'text-slate-300' : 'text-slate-400'
               }`}
             >
               {emp.employeeNumber || 'NDK'}
@@ -141,8 +169,8 @@ export default function InteractiveOrgChart({ employees = [], departments = [], 
           {/* Avatar & Details */}
           <div className="flex items-center gap-3">
             <div
-              className={`w-11 h-11 rounded-xl font-black text-sm flex items-center justify-center flex-shrink-0 shadow-inner ${
-                level === 0
+              className={`w-11 h-11 rounded-xl font-semibold text-sm flex items-center justify-center flex-shrink-0 shadow-inner ${
+                level === 0 && isExecutive(emp)
                   ? 'bg-[#0088ff] text-white'
                   : 'bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 text-[#0088ff]'
               }`}
@@ -151,8 +179,8 @@ export default function InteractiveOrgChart({ employees = [], departments = [], 
             </div>
             <div className="min-w-0 flex-1">
               <h4
-                className={`font-bold text-xs truncate ${
-                  level === 0 ? 'text-white' : 'text-slate-900'
+                className={`font-semibold text-xs truncate ${
+                  level === 0 && isExecutive(emp) ? 'text-white' : 'text-slate-900'
                 }`}
               >
                 {getEmpName(emp)}
@@ -165,7 +193,7 @@ export default function InteractiveOrgChart({ employees = [], departments = [], 
                 {getEmpTitle(emp)}
               </p>
               <p
-                className={`text-[10px] truncate ${
+                className={`text-[11px] truncate ${
                   level === 0 ? 'text-slate-400' : 'text-slate-400'
                 }`}
               >
@@ -178,7 +206,7 @@ export default function InteractiveOrgChart({ employees = [], departments = [], 
           {hasChildren && (
             <div className="mt-3 pt-2 border-t border-slate-100/50 flex items-center justify-between">
               <span
-                className={`text-[10px] font-semibold ${
+                className={`text-[11px] font-semibold ${
                   level === 0 ? 'text-slate-300' : 'text-slate-500'
                 }`}
               >
@@ -190,7 +218,7 @@ export default function InteractiveOrgChart({ employees = [], departments = [], 
                   e.stopPropagation();
                   toggleCollapse(emp.id);
                 }}
-                className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded transition-colors ${
+                className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded transition-colors ${
                   level === 0
                     ? 'bg-slate-800 text-blue-300 hover:bg-slate-700'
                     : 'bg-blue-50 text-[#0088ff] hover:bg-blue-100'
@@ -243,11 +271,11 @@ export default function InteractiveOrgChart({ employees = [], departments = [], 
       {/* 1. Header Toolbar */}
       <div className="bg-white rounded-lg border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-4 shadow-xs">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-[#0088ff] text-white flex items-center justify-center font-bold">
+          <div className="w-9 h-9 rounded-lg bg-[#0088ff] text-white flex items-center justify-center font-semibold">
             <Layers size={18} />
           </div>
           <div>
-            <h3 className="font-bold text-slate-900 text-sm">Interactive Organization Chart</h3>
+            <h3 className="text-ui-card text-slate-900">Interactive Organization Chart</h3>
             <p className="text-xs text-slate-500">
               Visual firm hierarchy, reporting lines, and departmental organogram.
             </p>
@@ -307,11 +335,11 @@ export default function InteractiveOrgChart({ employees = [], departments = [], 
             {/* Drawer Header */}
             <div className="p-6 border-b border-slate-100 flex items-start justify-between bg-gradient-to-br from-slate-900 to-[#191f3a] text-white">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-xl bg-[#0088ff] text-white font-black text-base flex items-center justify-center shadow-md">
+                <div className="w-12 h-12 rounded-xl bg-[#0088ff] text-white font-semibold text-base flex items-center justify-center shadow-md">
                   {getEmpInitials(getEmpName(selectedEmp))}
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm">{getEmpName(selectedEmp)}</h3>
+                  <h3 className="text-ui-card">{getEmpName(selectedEmp)}</h3>
                   <p className="text-xs text-blue-300">{getEmpTitle(selectedEmp)}</p>
                   <p className="text-[11px] text-slate-400 font-mono mt-0.5">
                     {selectedEmp.employeeNumber || 'NDK-STAFF'}
@@ -327,7 +355,7 @@ export default function InteractiveOrgChart({ employees = [], departments = [], 
             </div>
 
             {/* Drawer Details */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs text-slate-700">
+            <div className="flex-1 overflow-y-auto p-6 space-y-5 text-[13px] text-slate-700">
               <div className="space-y-3">
                 <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
                   <span className="text-slate-400">Department</span>
@@ -364,7 +392,7 @@ export default function InteractiveOrgChart({ employees = [], departments = [], 
               {/* Direct Reportees Section */}
               {childrenMap.get(selectedEmp.id) && childrenMap.get(selectedEmp.id).length > 0 && (
                 <div className="space-y-2 pt-2">
-                  <h4 className="font-bold text-slate-800 uppercase tracking-wider text-[11px]">
+                  <h4 className="font-semibold text-slate-800 uppercase tracking-wider text-[11px]">
                     Direct Reportees ({childrenMap.get(selectedEmp.id).length})
                   </h4>
                   <div className="space-y-1.5">
@@ -376,9 +404,9 @@ export default function InteractiveOrgChart({ employees = [], departments = [], 
                       >
                         <div>
                           <p className="font-semibold text-slate-800 text-xs">{getEmpName(rep)}</p>
-                          <p className="text-[10px] text-slate-400">{getEmpTitle(rep)}</p>
+                          <p className="text-[11px] text-slate-400">{getEmpTitle(rep)}</p>
                         </div>
-                        <span className="text-[10px] text-[#0088ff] font-medium">View →</span>
+                        <span className="text-[11px] text-[#0088ff] font-medium">View →</span>
                       </div>
                     ))}
                   </div>

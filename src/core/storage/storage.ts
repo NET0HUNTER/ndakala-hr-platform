@@ -167,8 +167,8 @@ export function verifySignedDownloadToken(
       throw forbidden('Download link has expired');
     }
 
-    if (actorUserId && expectedActorUserId && actorUserId !== expectedActorUserId) {
-      throw forbidden('Download token does not belong to current authenticated actor');
+    if (actorUserId && (!expectedActorUserId || actorUserId !== expectedActorUserId)) {
+      throw forbidden('Authenticated session required: download token does not match current user');
     }
 
     const payload = actorUserId ? `${documentId}:${expiresAt}:${actorUserId}` : `${documentId}:${expiresAt}`;

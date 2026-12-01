@@ -1,7 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { apiGet, apiPatch, apiPut } from '../utils/api';
 import OrgSettingsPanel from '../components/OrgSettingsPanel';
-import { SettingsServicesGrid, AutomationBuilderPanel } from './SettingsServicesHub';
+import OrgAdminEnterprisePanels from '../components/OrgAdminEnterprisePanels';
+import {
+  SettingsServicesGrid,
+  ManageServicesPanel,
+  UserAccessControlPanel,
+  AutomationBuilderPanel,
+} from './SettingsServicesHub';
 import {
   Search,
   UserPlus,
@@ -65,6 +71,20 @@ export default function IntegrationsSecurityView({
   onShowToast,
 }) {
   const [opsSearch, setOpsSearch] = useState('');
+  const [dataAdminSubTab, setDataAdminSubTab] = useState('systemaudit');
+
+  const userPerms = new Set(currentUser?.permissions || []);
+  const userRoles = new Set((currentUser?.roles || []).map((r) => String(r).toLowerCase()));
+  const canAccessSettings =
+    userPerms.has('org.manage') ||
+    userPerms.has('config.manage') ||
+    userPerms.has('config.create') ||
+    userPerms.has('users.manage') ||
+    userRoles.has('managing_partner') ||
+    userRoles.has('head_of_hr') ||
+    userRoles.has('operations_director') ||
+    userRoles.has('ict_admin') ||
+    userRoles.has('system_admin');
 
   // Organization Settings state (01:50 - 02:15 of hr.webm)
   const [orgTab, setOrgTab] = useState('details');
@@ -283,13 +303,13 @@ export default function IntegrationsSecurityView({
         <div className="bg-white rounded-xl border border-slate-200 shadow-xs max-w-6xl w-full grid grid-cols-1 lg:grid-cols-12 overflow-hidden min-h-[500px]">
           <div className="lg:col-span-7 p-8 flex flex-col justify-between border-r border-slate-100">
             <div className="rounded-xl bg-gradient-to-br from-blue-50 via-indigo-50/70 to-sky-100 p-8 text-center flex flex-col items-center justify-center min-h-[340px]">
-              <div className="text-4xl font-black bg-gradient-to-r from-[#2563eb] to-[#0088ff] bg-clip-text text-transparent mb-3 select-none">
+              <div className="text-4xl font-semibold bg-gradient-to-r from-[#2563eb] to-[#0088ff] bg-clip-text text-transparent mb-3 select-none">
                 {currentSlide.badge}
               </div>
               <span className="px-3 py-1 rounded-full bg-white/80 border border-blue-200 text-[#0088ff] text-[11px] font-semibold mb-4">
                 {currentSlide.metricLabel}
               </span>
-              <h2 className="text-lg font-bold text-slate-800 mb-2">{currentSlide.title}</h2>
+              <h2 className="text-lg font-semibold text-slate-800 mb-2">{currentSlide.title}</h2>
               <p className="text-xs text-slate-600 max-w-lg leading-relaxed">
                 {currentSlide.desc}
               </p>
@@ -343,7 +363,7 @@ export default function IntegrationsSecurityView({
 
           <div className="lg:col-span-5 bg-[#f5f8ff] p-8 flex flex-col justify-between">
             <div>
-              <h3 className="text-sm font-bold text-slate-800 mb-1">Let's begin!</h3>
+              <h3 className="text-sm font-semibold text-slate-800 mb-1">Let's begin!</h3>
               <p className="text-xs text-slate-500 mb-6">
                 Follow the interactive setup checklist below; live completion badges update from your workspace database.
               </p>
@@ -377,7 +397,7 @@ export default function IntegrationsSecurityView({
                 ].map((step) => (
                   <div key={step.title} className="pl-8 relative">
                     <span
-                      className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold absolute left-0 top-0.5 ${
+                      className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-semibold absolute left-0 top-0.5 ${
                         step.done
                           ? 'bg-emerald-500 text-white border border-emerald-500'
                           : 'bg-white border-2 border-slate-300 text-slate-400'
@@ -428,7 +448,7 @@ export default function IntegrationsSecurityView({
         {/* Account Setup Wizard Modal */}
         {setupModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-            <div className="bg-white rounded-md shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden animate-fadeIn text-xs">
+            <div className="bg-white rounded-md shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden animate-fadeIn text-[13px]">
               <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-slate-800">
                   Help us configure your organization
@@ -563,31 +583,31 @@ export default function IntegrationsSecurityView({
         {/* Workspace Readiness Check Modal */}
         {readinessModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-            <div className="bg-white rounded-lg shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden animate-fadeIn text-xs">
+            <div className="bg-white rounded-lg shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden animate-fadeIn text-[13px]">
               <div className="h-32 bg-[#d8e8ff] flex items-center justify-center">
                 <div className="text-center">
-                  <div className="text-2xl font-bold text-[#1f2647] mb-1">Ndakala People</div>
+                  <div className="text-2xl font-semibold text-[#1f2647] mb-1">Ndakala People</div>
                   <span className="text-[11px] text-[#0088ff] font-semibold">
                     Live Database Readiness Summary
                   </span>
                 </div>
               </div>
               <div className="p-6 space-y-4">
-                <h3 className="text-sm font-bold text-slate-800">
+                <h3 className="text-sm font-semibold text-slate-800">
                   Organization Data & Configuration Status
                 </h3>
                 <div className="space-y-2 border border-slate-200 rounded p-3 bg-slate-50/60">
                   <div className="flex justify-between">
                     <span className="text-slate-600">Directory Employees Synced</span>
-                    <span className="font-bold text-slate-800">{employees.length}</span>
+                    <span className="font-semibold text-slate-800">{employees.length}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-600">Departments Configured</span>
-                    <span className="font-bold text-slate-800">{departments.length}</span>
+                    <span className="font-semibold text-slate-800">{departments.length}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-600">Kenya Public Holidays Loaded</span>
-                    <span className="font-bold text-slate-800">{holidays.length}</span>
+                    <span className="font-semibold text-slate-800">{holidays.length}</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
@@ -635,10 +655,35 @@ export default function IntegrationsSecurityView({
     );
   }
 
-  // ==================== 2B. 19-SERVICE ADMINISTRATIVE HUB ====================
+  // ==================== RBAC GUARD FOR SETTINGS ====================
+  if (activeTab === 'hardening' && !canAccessSettings) {
+    return (
+      <div className="flex-1 bg-[#edf1f7] p-8 flex items-center justify-center">
+        <div className="bg-white rounded-lg border border-slate-200 p-8 max-w-md text-center space-y-3">
+          <h3 className="text-sm font-semibold text-slate-800">Administrator Access Required</h3>
+          <p className="text-xs text-slate-500">
+            Organization Settings, User Access Control, and Automation are restricted to HR and Administrator roles.
+          </p>
+          <button
+            type="button"
+            onClick={() => setActiveTab && setActiveTab('workspace', 'myspace')}
+            className="px-4 py-2 bg-[#0088ff] text-white text-xs font-medium rounded hover:bg-[#0073d9]"
+          >
+            Return to My Space
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ==================== 2B. ZOHO PEOPLE SETTINGS HUB ====================
   if (topContextTab === 'services') {
     return (
       <SettingsServicesGrid
+        orgDetails={orgDetails}
+        currentUser={currentUser}
+        employees={employees}
+        departments={departments}
         onNavigateModule={(tab, top, sub) => setActiveTab && setActiveTab(tab, top, sub)}
         onSwitchSettingsTab={(nextTab) => setTopContextTab && setTopContextTab(nextTab)}
         onShowToast={onShowToast}
@@ -646,9 +691,80 @@ export default function IntegrationsSecurityView({
     );
   }
 
-  // ==================== 2C. AUTOMATION & BLUEPRINTS BUILDER ====================
+  // ==================== 2C. USER ACCESS CONTROL ====================
+  if (topContextTab === 'accesscontrol') {
+    return (
+      <UserAccessControlPanel
+        employees={employees}
+        onRefreshAll={onRefreshAll}
+        onShowToast={onShowToast}
+      />
+    );
+  }
+
+  // ==================== 2D. MANAGE SERVICE ====================
+  if (topContextTab === 'manageservice') {
+    return <ManageServicesPanel onShowToast={onShowToast} />;
+  }
+
+  // ==================== 2E. AUTOMATION & APPROVALS ====================
   if (topContextTab === 'automation') {
     return <AutomationBuilderPanel onShowToast={onShowToast} />;
+  }
+
+  // ==================== 2F. DATA ADMINISTRATION ====================
+  if (topContextTab === 'dataadmin') {
+    return (
+      <div className="flex-1 bg-[#edf1f7] p-4 flex gap-4 overflow-hidden text-[13px]">
+        <aside className="w-56 bg-white rounded-md border border-slate-200 py-3 flex-shrink-0 overflow-y-auto">
+          <div className="px-4 pb-2 mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Data Administration
+          </div>
+          {[
+            { id: 'systemaudit', label: 'Activity Log & Health' },
+            { id: 'policyengine', label: 'Policy Configurations' },
+            { id: 'privacy', label: 'Privacy & Legal Holds' },
+          ].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setDataAdminSubTab(item.id)}
+              className={`w-full text-left px-4 py-2 text-xs font-medium transition-colors ${
+                dataAdminSubTab === item.id
+                  ? 'bg-blue-50 text-[#0088ff] border-r-2 border-[#0088ff] font-semibold'
+                  : 'text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </aside>
+        <div className="flex-1 bg-white rounded-md border border-slate-200 overflow-y-auto">
+          <OrgAdminEnterprisePanels
+            orgTab={dataAdminSubTab}
+            employees={employees}
+            onRefreshAll={onRefreshAll}
+            onShowToast={onShowToast}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // ==================== 2G. INTEGRATIONS & MARKETPLACE ====================
+  if (topContextTab === 'integrations') {
+    return (
+      <div className="flex-1 bg-[#edf1f7] p-4 overflow-hidden text-[13px]">
+        <div className="bg-white rounded-md border border-slate-200 h-full overflow-y-auto">
+          <OrgAdminEnterprisePanels
+            orgTab="integrations"
+            employees={employees}
+            onRefreshAll={onRefreshAll}
+            onShowToast={onShowToast}
+          />
+        </div>
+      </div>
+    );
   }
 
   // ==================== 3. ORGANIZATION SETTINGS ====================

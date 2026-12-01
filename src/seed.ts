@@ -184,6 +184,18 @@ export async function seedDatabase(prisma: PrismaClient) {
   ];
 
   for (const su of seedUsers) {
+    const role = await prisma.role.findUnique({ where: { key: su.roleKey } });
+    const existingByEmail = await prisma.user.findUnique({ where: { email: su.email } });
+    if (!existingByEmail && role) {
+      const existingRoleHolder = await prisma.userRoleAssignment.findFirst({
+        where: { roleId: role.id, isActive: true, user: { isActive: true } },
+      });
+      if (existingRoleHolder) {
+        // Role was already customized/assigned to another user account; preserve custom email configuration
+        continue;
+      }
+    }
+
     const user = await prisma.user.upsert({
       where: { email: su.email },
       create: {
@@ -200,7 +212,6 @@ export async function seedDatabase(prisma: PrismaClient) {
       },
     });
 
-    const role = await prisma.role.findUnique({ where: { key: su.roleKey } });
     if (role) {
       const existingAssignment = await prisma.userRoleAssignment.findFirst({
         where: { userId: user.id, roleId: role.id, isActive: true },
@@ -276,7 +287,11 @@ async function seedPhase2(
   prisma: PrismaClient,
   refs: { deptAdv: { id: string }; deptAudit: { id: string }; deptHR: { id: string }; nairobiHQ: { id: string }; gradeManager: { id: string }; gradeAssociate: { id: string } },
 ) {
-  const hr = await prisma.user.findUniqueOrThrow({ where: { email: 'hr.lead@ndakalaadvisory.co.ke' } });
+  const hr =
+    (await prisma.user.findUnique({ where: { email: 'hr.lead@ndakalaadvisory.co.ke' } })) ||
+    (await prisma.user.findFirstOrThrow({
+      where: { isActive: true, roleAssignments: { some: { isActive: true, role: { key: 'head_of_hr' } } } },
+    }));
 
   const categories = [
     {
@@ -419,12 +434,15 @@ async function seedPhase2(
     { email: 'employee.one@ndakalaadvisory.co.ke', first: 'Advisory', last: 'Associate', number: 'SEED-0003', deptId: refs.deptAdv.id, gradeId: refs.gradeAssociate.id, managerEmail: 'line.manager@ndakalaadvisory.co.ke' },
   ];
   for (const l of links) {
-    const user = await prisma.user.findUniqueOrThrow({ where: { email: l.email } });
+    const existing = await prisma.employee.findFirst({
+      where: { OR: [{ workEmail: l.email }, { employeeNumber: l.number }] },
+    });
+    if (existing) continue;
+    const user = await prisma.user.findUnique({ where: { email: l.email } });
+    if (!user) continue;
     const manager = l.managerEmail
       ? await prisma.employee.findUnique({ where: { workEmail: l.managerEmail } })
       : null;
-    const existing = await prisma.employee.findUnique({ where: { workEmail: l.email } });
-    if (existing) continue;
     const emp = await prisma.employee.create({
       data: {
         employeeNumber: l.number,
@@ -460,7 +478,11 @@ async function seedPhase2(
  * and Authoritative Baseline Leave Types (distinguishing statutory floors from company enhancements).
  */
 async function seedPhase3(prisma: PrismaClient) {
-  const hr = await prisma.user.findUniqueOrThrow({ where: { email: 'hr.lead@ndakalaadvisory.co.ke' } });
+  const hr =
+    (await prisma.user.findUnique({ where: { email: 'hr.lead@ndakalaadvisory.co.ke' } })) ||
+    (await prisma.user.findFirstOrThrow({
+      where: { isActive: true, roleAssignments: { some: { isActive: true, role: { key: 'head_of_hr' } } } },
+    }));
 
   // 1. Work Schedules
   await prisma.workSchedule.upsert({
@@ -787,42 +809,42 @@ async function seedPhase5(prisma: PrismaClient) {
     {
       code: 1,
       label: 'Too Early to Assess',
-      description: 'Employee has not been in role long enough to assess performance meaningfully (typically <3 months). Not a numeric score.',
+      description: 'Employee has served less than three (3) months in current role; performance data insufficient for formal numeric grading. Excluded from numeric averages and bonus calculations (POL-NDA-07 Section 9.0).',
       isNumericScore: false,
       guidancePercentage: 0.0,
     },
     {
       code: 2,
-      label: 'Unsatisfactory / Needs Significant Improvement',
-      description: 'Performance fails to meet expected standards across multiple core KPIs and Ndakala values.',
+      label: 'Poor Performance',
+      description: 'Fails to meet minimum acceptable job requirements, engagement milestones, or technical standards. Triggers mandatory 1-3 month PIP (POL-NDA-07 Section 11.0).',
       isNumericScore: true,
       guidancePercentage: 5.0,
     },
     {
       code: 3,
-      label: 'Developing / Partially Meets Expectations',
-      description: 'Performance meets some standards but requires continued coaching and support in specific areas.',
+      label: 'Inconsistent Performance',
+      description: 'Partially meets expectations; delivery lacks consistency across quarters or billable engagements. Requires targeted coaching.',
       isNumericScore: true,
       guidancePercentage: 10.0,
     },
     {
       code: 4,
-      label: 'Good / Fully Meets Expectations',
-      description: 'Consistently meets expected KPIs, competencies, and behaviours aligned to Ndakala values.',
+      label: 'Good Performance',
+      description: 'Meets all required SMART KPIs and advisory delivery standards in a competent, reliable manner. Solid and dependable contributor.',
       isNumericScore: true,
       guidancePercentage: 70.0,
     },
     {
       code: 5,
-      label: 'Very Good / Exceeds Expectations',
-      description: 'Frequently exceeds performance targets and models values across complex advisory engagements.',
+      label: 'Exceeds Expectations',
+      description: 'Consistently exceeds agreed SMART KPIs and role expectations; demonstrates strong leadership, technical initiative, and proactive advisory value.',
       isNumericScore: true,
       guidancePercentage: 10.0,
     },
     {
       code: 6,
-      label: 'Outstanding / Far Exceeds Expectations',
-      description: 'Consistently delivers exceptional advisory impact, industry thought leadership, and client value.',
+      label: 'Exceptional Performance',
+      description: 'Significantly and consistently surpasses all performance expectations, client targets, and behavioral competencies. Recognized as a firm-wide benchmark.',
       isNumericScore: true,
       guidancePercentage: 5.0,
     },
@@ -845,6 +867,266 @@ async function seedPhase5(prisma: PrismaClient) {
         description: r.description,
         isNumericScore: r.isNumericScore,
         guidancePercentage: r.guidancePercentage,
+      },
+    });
+  }
+
+  // 1.1 Enterprise Performance Workspace Configuration (UI_ORG_PERF_SETTINGS)
+  const existingPerfUi = await prisma.policyConfiguration.findFirst({
+    where: { code: 'UI_ORG_PERF_SETTINGS' },
+  });
+  if (!existingPerfUi) {
+    const adminUser = await prisma.user.findFirst({
+      where: { email: 'managing.partner@ndakalaadvisory.co.ke' },
+    });
+    if (adminUser) {
+      await prisma.policyConfiguration.create({
+        data: {
+          code: 'UI_ORG_PERF_SETTINGS',
+          title: 'Ndakala Workspace UX Config: PERF_SETTINGS (ORG)',
+          layer: 'ORGANISATION',
+          status: 'ACTIVE',
+          values: JSON.stringify({
+            kraGoalsEnabled: true,
+            evalMethodType: 'both',
+            feedbackMethodEnabled: true,
+            skillSetEnabled: true,
+            competencyEnabled: true,
+            summaryEnabled: true,
+            feedbackPerm: 'all',
+            peerToPeer: true,
+            deg360: true,
+            anonFeedback: true,
+            requestFeedbackEnabled: true,
+            compWeightEnabled: true,
+            kraWeightCapEnabled: true,
+            compWeightCapEnabled: true,
+            attendanceMetricsInReview: true,
+            okrInReview: true,
+            appraisalTemplates: [
+              {
+                id: 'tpl-nda-annual',
+                code: 'TPL-NDA-ANNUAL',
+                title: 'Ndakala Annual Performance & Partner Review',
+                category: 'Permanent Staff',
+                description: 'Annual appraisal cycle aligned to financial year (Jan 1 - Jan 20). Evaluates quarterly weighted average scores across 6 SMART KPIs (5%-100% weighting) and Ndakala core values.',
+                headerBg: 'bg-[#0f172a]',
+                items: [
+                  '1. Employee Self-Appraisal (Behaviors & Results)',
+                  '2. Line Manager 1:1 Discussion & KPI Scoring (5%-100% weighting)',
+                  '3. Formal Bilateral Review Meeting & Development Agreement',
+                  '4. HR Calibration & Distribution Moderation (5/10/70/10/5)',
+                  '5. Managing Partner Final Approval & Reward Linkage',
+                ],
+              },
+              {
+                id: 'tpl-nda-quarterly',
+                code: 'TPL-NDA-QUARTERLY',
+                title: 'Ndakala Functional Quarterly Check-In',
+                category: 'Active Practice Areas',
+                description: 'Functional quarterly review conducted by Line Managers for continuous coaching, timesheet billability alignment, and KPI amendments.',
+                headerBg: 'bg-[#0284c7]',
+                items: [
+                  '1. Quarterly Milestone Progress & Billable Hours Review',
+                  '2. Line Manager Continuous Coaching & Functional Feedback',
+                  '3. Objective & KPI Mid-Year Revision / Amendment',
+                ],
+              },
+              {
+                id: 'tpl-nda-probation',
+                code: 'TPL-NDA-PROBATION',
+                title: 'Ndakala Confirmation & Probation Appraisal',
+                category: 'Probationary Staff',
+                description: 'Confirmation appraisal conducted before probation completion. If employee has served < 3 months, Rating 1 applies; otherwise rated on 2-6 scale to support confirmation.',
+                headerBg: 'bg-[#059669]',
+                items: [
+                  '1. Probation Objective & Target Review',
+                  '2. Line Manager Probation Confirmation Report',
+                  '3. HR & Partner Confirmation Sign-Off',
+                ],
+              },
+              {
+                id: 'tpl-nda-360-leadership',
+                code: 'TPL-NDA-360',
+                title: 'Ndakala 360° Multi-Rater Leadership Review',
+                category: 'Leadership & Management',
+                description: 'Multi-rater 360 review for Practice Leaders, Managers, and Partners with reviewee identity protection and HR/Executive audit visibility.',
+                headerBg: 'bg-[#7c3aed]',
+                items: [
+                  '1. Self-Evaluation',
+                  '2. Multi-Rater Anonymous Peer Feedback (Identity Protected)',
+                  '3. Practice Leader Assessment',
+                  '4. Managing Partner Calibration',
+                ],
+              },
+              {
+                id: 'tpl-nda-pip',
+                code: 'TPL-NDA-PIP',
+                title: 'Ndakala Performance Improvement Plan (Capability PIP)',
+                category: 'Capability Process',
+                description: 'Mandatory capability plan for staff awarded Rating 2 (Poor Performance) or unresolved Rating 3 (Inconsistent). Strictly capped at 1-3 months with monthly check-ins.',
+                headerBg: 'bg-[#dc2626]',
+                items: [
+                  '1. Documented Performance Gap Identification & SMART Targets',
+                  '2. Signed Bilateral PIP Report & Formal HR Performance Notice',
+                  '3. Monthly Structured Check-Ins & Coaching Evidence',
+                  '4. Human-Decided Outcome (Clearance / Extension / Fair Hearing)',
+                ],
+              },
+            ],
+          }),
+          sourceReference: 'NDAKALA_WORKSPACE_UX',
+          owner: 'HR Lead',
+          effectiveFrom: new Date('2024-06-01'),
+          createdById: adminUser.id,
+        },
+      });
+    }
+  }
+
+  // 1.2 Seed Configurable 360-Degree Non-Financial Scorecard Template (TPL-NDA-360-NONFIN)
+  const existingScorecardTpl = await prisma.scorecardTemplate.findUnique({
+    where: { code: 'TPL-NDA-360-NONFIN' },
+  });
+  if (!existingScorecardTpl) {
+    const adminUser = await prisma.user.findFirst({
+      where: { email: 'managing.partner@ndakalaadvisory.co.ke' },
+    });
+    const creatorId = adminUser ? adminUser.id : 'system';
+    await prisma.scorecardTemplate.create({
+      data: {
+        code: 'TPL-NDA-360-NONFIN',
+        title: 'Ndakala 360° Non-Financial Scorecard (Advisory & Support)',
+        description:
+          'Configurable 30-point Form A self-assessment combined with a 6-metric Team Evaluation Matrix (Peer, Upward, Downward & Cross-Functional). Supports both hierarchical and flat/manager-less departments.',
+        departmentId: null,
+        cycleType: 'QUARTERLY',
+        formAScaleMax: 30,
+        matrixScaleMax: 5,
+        anonymityMode: 'ANONYMOUS_AGGREGATED',
+        minRatersForDisplay: 2,
+        directionWeightsJson: JSON.stringify({ SELF: 40, PEER: 30, UPWARD: 15, DOWNWARD: 15 }),
+        ratingBandMappingJson: JSON.stringify([
+          { minPct: 90, ratingCode: 6 },
+          { minPct: 75, ratingCode: 5 },
+          { minPct: 60, ratingCode: 4 },
+          { minPct: 45, ratingCode: 3 },
+          { minPct: 0, ratingCode: 2 },
+        ]),
+        managerlessFallbackRole: 'operations_director',
+        isActive: true,
+        createdById: creatorId,
+        kpis: {
+          create: [
+            {
+              orderIndex: 1,
+              title: 'Client Engagement Delivery & Quality Standard',
+              description:
+                'Completes assigned client engagements on time and to the required quality standard with minimal errors or rework required.',
+              maxPoints: 5,
+              requiresEvidence: true,
+            },
+            {
+              orderIndex: 2,
+              title: 'Client Communication & Value Experience',
+              description:
+                'Effectively engages and communicates with clients giving clients value and a positive experience — timely attendance of meetings, responding to queries, and zero client complaints received.',
+              maxPoints: 5,
+              requiresEvidence: true,
+            },
+            {
+              orderIndex: 3,
+              title: 'Business Development & Thought Leadership',
+              description:
+                'Has written professional blogs or articles and submitted for publishing; contributed to development of proposals or attended client interviews to defend a proposal.',
+              maxPoints: 4,
+              requiresEvidence: true,
+            },
+            {
+              orderIndex: 4,
+              title: 'Timesheets, Deadlines & HR Policy Discipline',
+              description:
+                'Submits timesheets on time, meets deadlines, has zero HR policy violations, and maintains punctuality and consistent attendance.',
+              maxPoints: 4,
+              requiresEvidence: true,
+            },
+            {
+              orderIndex: 5,
+              title: 'Problem Solving, Initiative & Process Improvement',
+              description:
+                'Identified problems and proposed solutions resolving challenges without escalation; taken on additional responsibilities willingly and suggested/implemented process improvements.',
+              maxPoints: 4,
+              requiresEvidence: true,
+            },
+            {
+              orderIndex: 6,
+              title: 'Cross-Functional & Inter-Departmental Collaboration',
+              description:
+                'Participates in cross-functional or inter-departmental assignments, supporting other teams and colleagues during busy periods and helping teams achieve their targets.',
+              maxPoints: 4,
+              requiresEvidence: true,
+            },
+            {
+              orderIndex: 7,
+              title: 'Professional Certification & Continuous Learning',
+              description:
+                'Completed relevant professional/technical certification (e.g., CCNA, CISA, CPA(K), CPS(K), CFA, ISO 27001 Lead Auditor) or documented CPD milestones.',
+              maxPoints: 4,
+              requiresEvidence: true,
+            },
+          ],
+        },
+        metrics: {
+          create: [
+            {
+              orderIndex: 1,
+              title: 'Job execution and quality',
+              description: 'Completes assigned tasks on time and delivers quality work with minimal errors.',
+              maxScore: 5,
+              applicableDirectionsJson: JSON.stringify(['PEER', 'UPWARD', 'DOWNWARD', 'CROSS_FUNCTIONAL']),
+            },
+            {
+              orderIndex: 2,
+              title: 'Teamwork and collaboration',
+              description:
+                'Supports team members and shares knowledge, actively participates in team meetings, contributes insights, and supports colleagues during busy periods.',
+              maxScore: 5,
+              applicableDirectionsJson: JSON.stringify(['PEER', 'UPWARD', 'DOWNWARD', 'CROSS_FUNCTIONAL']),
+            },
+            {
+              orderIndex: 3,
+              title: 'Communication and Client focus',
+              description:
+                'Communicates clearly and professionally, demonstrates strong client focus and service, handles correspondence promptly, and represents the firm professionally.',
+              maxScore: 5,
+              applicableDirectionsJson: JSON.stringify(['PEER', 'UPWARD', 'DOWNWARD', 'CROSS_FUNCTIONAL']),
+            },
+            {
+              orderIndex: 4,
+              title: 'Discipline and professionalism',
+              description:
+                'Demonstrates punctuality, regular attendance, adherence to firm policies, maintains professionalism, and manages time effectively.',
+              maxScore: 5,
+              applicableDirectionsJson: JSON.stringify(['PEER', 'UPWARD', 'DOWNWARD', 'CROSS_FUNCTIONAL']),
+            },
+            {
+              orderIndex: 5,
+              title: 'Learning, growth and initiative',
+              description:
+                'Takes initiative, identifies problems and suggests solutions, accepts feedback positively and improves, mentors others, and seeks professional development.',
+              maxScore: 5,
+              applicableDirectionsJson: JSON.stringify(['PEER', 'UPWARD', 'DOWNWARD', 'CROSS_FUNCTIONAL']),
+            },
+            {
+              orderIndex: 6,
+              title: 'Leadership potential',
+              description:
+                'Influences others positively and leads by example, takes ownership and handles responsibility well, mentors peers informally, and is ready for growth opportunities.',
+              maxScore: 5,
+              applicableDirectionsJson: JSON.stringify(['PEER', 'UPWARD', 'DOWNWARD', 'CROSS_FUNCTIONAL']),
+            },
+          ],
+        },
       },
     });
   }

@@ -45,7 +45,7 @@ export default function InlineDocumentViewerModal({ doc, onClose, onShowToast })
       const targetUrl =
         tokenInfo?.downloadUrl || `/api/v1/documents/download?token=${tokenInfo?.downloadToken || tokenInfo?.token}`;
       await apiDownload(targetUrl, doc.fileName || 'document');
-      onShowToast && onShowToast(`Downloaded ${doc.fileName} securely via signed token.`);
+      onShowToast && onShowToast(`Downloaded ${doc.fileName}.`);
     } catch (err) {
       onShowToast && onShowToast(err?.message || 'Download failed', 'error');
     }
@@ -62,17 +62,15 @@ export default function InlineDocumentViewerModal({ doc, onClose, onShowToast })
               <p className="font-semibold text-sm truncate">{doc.fileName}</p>
               <p className="text-[11px] text-blue-200 flex items-center gap-2">
                 <span className="inline-flex items-center gap-1">
-                  <Lock size={11} /> Zero-Trust Inline Stream
+                  <Lock size={11} /> Read-Only Preview
                 </span>
                 <span>•</span>
                 <span>{doc.securityClassification || 'INTERNAL'}</span>
-                <span>•</span>
-                <span>Word Online Editing Disabled</span>
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2 flex-shrink-0">
-            {tokenInfo && (
+            {tokenInfo && tokenInfo.canDownload !== false && (
               <button
                 type="button"
                 onClick={handleDownload}
@@ -97,7 +95,7 @@ export default function InlineDocumentViewerModal({ doc, onClose, onShowToast })
           {loading && (
             <div className="text-center space-y-2">
               <div className="w-6 h-6 border-2 border-[#0088ff] border-t-transparent rounded-full animate-spin mx-auto" />
-              <p className="text-slate-600 font-medium">Decrypting AES-256 vault & authorizing inline stream...</p>
+              <p className="text-slate-600 font-medium">Loading document preview...</p>
             </div>
           )}
 
@@ -129,20 +127,20 @@ export default function InlineDocumentViewerModal({ doc, onClose, onShowToast })
             <div className="bg-white border border-slate-200 rounded-lg p-6 max-w-lg text-center space-y-3 shadow-sm">
               <Shield size={28} className="text-[#0088ff] mx-auto" />
               <h4 className="font-semibold text-sm text-slate-800">
-                Inline Preview Not Supported for {doc.fileFormat || 'Office'} Format
+                Preview unavailable for {doc.fileFormat || 'this'} format
               </h4>
               <p className="text-slate-600 leading-relaxed">
-                To enforce individual non-repudiation across shared department Microsoft 365 licenses, browser-based
-                <strong> Word Online / Office Cloud editing is disabled</strong>. Download the encrypted copy safely via your
-                time-bound personal token below.
+                This file type cannot be previewed in the browser. Download a copy to open it locally.
               </p>
-              <button
-                type="button"
-                onClick={handleDownload}
-                className="px-4 py-2 bg-[#0088ff] text-white rounded font-semibold inline-flex items-center gap-2"
-              >
-                <Download size={14} /> Download Signed Copy
-              </button>
+              {tokenInfo.canDownload !== false && (
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  className="px-4 py-2 bg-[#0088ff] text-white rounded font-semibold inline-flex items-center gap-2"
+                >
+                  <Download size={14} /> Download Copy
+                </button>
+              )}
             </div>
           )}
         </div>

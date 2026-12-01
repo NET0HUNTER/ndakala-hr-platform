@@ -565,6 +565,34 @@ export function createIdentityRouter(deps: AppDeps): Router {
     },
   });
 
+  // 8a. User Reactivation
+  registerRoute(router, deps, {
+    method: 'patch',
+    path: '/users/:id/activate',
+    auth: { permission: 'users.manage' },
+    params: z.object({ id: z.string().uuid() }),
+    handler: async ({ params, auth, req, deps }) => {
+      const user = await deps.prisma.user.update({
+        where: { id: params.id },
+        data: { isActive: true },
+        select: { id: true, email: true, isActive: true },
+      });
+
+      await writeAudit(
+        deps.prisma,
+        { userId: auth.userId, email: auth.email, role: auth.roles[0], correlationId: req.requestId },
+        {
+          action: 'USER_ACTIVATE',
+          targetType: 'User',
+          targetId: params.id,
+          outcome: 'SUCCESS',
+        },
+      );
+
+      return user;
+    },
+  });
+
   // 8b. Update User M365 Shared Mailbox Routing / Break-Glass SSO flag
   registerRoute(router, deps, {
     method: 'patch',

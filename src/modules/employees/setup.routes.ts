@@ -258,151 +258,128 @@ export function createEmployeeSetupRouter(deps: AppDeps): Router {
   function getBaseCandidates(domain: string) {
     return [
       {
-        id: 'cnd-001',
+        id: 'cnd-ndk-001',
         candidateId: 'CND-2026-0001',
-        firstName: 'Sarah',
-        lastName: 'Sanders',
-        email: 'sarahsanders@zylker.com',
-        officialEmail: `sarah.sanders@${domain}`,
+        firstName: 'Wanjiku',
+        lastName: 'Mutua',
+        email: 'wanjiku.mutua@ndakalaadvisory.co.ke',
+        officialEmail: `wanjiku.mutua@${domain}`,
         onboardingStatus: 'In Progress',
-        department: 'Advisory',
+        department: 'Tax & Regulatory Advisory',
         sourceOfHire: 'Direct',
         gender: 'Female',
         maritalStatus: 'Single',
-        aboutMe: 'Advisory specialist with 4+ years consulting experience',
+        aboutMe: 'Corporate tax and transfer pricing specialist with 4 years practice experience',
         citizenship: 'Kenyan',
-        nickName: 'Sarah',
-        expertise: 'Financial Modelling & Valuations',
-        joiningDate: '2026-11-15',
-        title: 'Senior Advisory Consultant',
+        nickName: 'Shiku',
+        expertise: 'Transfer Pricing & KRA Dispute Resolution',
+        joiningDate: '2026-12-01',
+        title: 'Senior Tax Associate',
         location: 'Nairobi',
-        phone: '+254 711 000 101',
+        phone: '+254 712 410 101',
         experience: '4 Years',
-        highestQualification: 'Master of Science in Finance',
-        currentSalary: 'KES 250,000',
-        tentativeJoiningDate: '2026-11-15',
+        highestQualification: 'LL.B & CPA(K)',
+        currentSalary: 'KES 210,000',
+        tentativeJoiningDate: '2026-12-01',
         addedBy: 'HR Lead',
-        addedTime: '13-Nov-2026 09:30 AM',
+        addedTime: '15-Nov-2026 09:30 AM',
         modifiedBy: 'HR Lead',
-        modifiedTime: '15-Nov-2026 10:15 AM',
+        modifiedTime: '20-Nov-2026 14:15 PM',
       },
       {
-        id: 'cnd-002',
+        id: 'cnd-ndk-002',
         candidateId: 'CND-2026-0002',
-        firstName: 'Rose',
-        lastName: 'Stacy',
-        email: 'rosestacy@zylker.com',
-        officialEmail: `rose.stacy@${domain}`,
+        firstName: 'Brian',
+        lastName: 'Kiprop',
+        email: 'brian.kiprop@ndakalaadvisory.co.ke',
+        officialEmail: `brian.kiprop@${domain}`,
         onboardingStatus: 'Offer Accepted',
         department: 'Audit & Assurance',
         sourceOfHire: 'Referral',
+        gender: 'Male',
+        maritalStatus: 'Married',
+        aboutMe: 'Statutory audit and IFRS financial reporting reviewer',
+        citizenship: 'Kenyan',
+        nickName: 'Brian',
+        expertise: 'IFRS 9/16 & Statutory Audit',
+        joiningDate: '2026-12-05',
+        title: 'Audit Associate',
+        location: 'Nairobi',
+        phone: '+254 722 830 204',
+        experience: '3 Years',
+        highestQualification: 'B.Com (Accounting) & CPA(K)',
+        currentSalary: 'KES 175,000',
+        tentativeJoiningDate: '2026-12-05',
+        addedBy: 'HR Lead',
+        addedTime: '18-Nov-2026 11:00 AM',
+        modifiedBy: 'HR Lead',
+        modifiedTime: '22-Nov-2026 10:00 AM',
+      },
+      {
+        id: 'cnd-ndk-003',
+        candidateId: 'CND-2026-0003',
+        firstName: 'Neema',
+        lastName: 'Barasa',
+        email: 'neema.barasa@ndakalaadvisory.co.ke',
+        officialEmail: `neema.barasa@${domain}`,
+        onboardingStatus: 'Offer Sent',
+        department: 'Corporate Finance & Transaction Services',
+        sourceOfHire: 'LinkedIn',
         gender: 'Female',
         maritalStatus: 'Single',
-        aboutMe: 'Senior statutory auditor and compliance reviewer',
+        aboutMe: 'M&A financial due diligence and valuation analyst',
         citizenship: 'Kenyan',
-        nickName: 'Rose',
-        expertise: 'IFRS & Statutory Audit',
-        joiningDate: '2026-11-18',
-        title: 'Audit Supervisor',
+        nickName: 'Neema',
+        expertise: 'Financial Modelling & Deal Advisory',
+        joiningDate: '2026-12-10',
+        title: 'Transaction Services Analyst',
         location: 'Nairobi',
-        phone: '+254 711 000 102',
-        experience: '5 Years',
-        highestQualification: 'CPA(K) / B.Com',
-        currentSalary: 'KES 220,000',
-        tentativeJoiningDate: '2026-11-18',
-        addedBy: 'HR Lead',
-        addedTime: '12-Nov-2026 14:20 PM',
-        modifiedBy: 'Line Manager',
-        modifiedTime: '14-Nov-2026 11:00 AM',
-      },
-      {
-        id: 'cnd-003',
-        candidateId: 'CND-2026-0003',
-        firstName: 'Mathew',
-        lastName: 'Morales',
-        email: 'mathewmorales@zylker.com',
-        officialEmail: `mathew.morales@${domain}`,
-        onboardingStatus: 'Offer Sent',
-        department: 'Tax & Regulatory',
-        sourceOfHire: 'LinkedIn',
-        gender: 'Male',
-        maritalStatus: 'Married',
-        aboutMe: 'Transfer pricing and corporate tax associate',
-        citizenship: 'Kenyan',
-        nickName: 'Mat',
-        expertise: 'Corporate Tax & KRA Audits',
-        joiningDate: '2026-11-20',
-        title: 'Tax Specialist',
-        location: 'Nairobi',
-        phone: '+254 711 000 103',
+        phone: '+254 733 590 318',
         experience: '3 Years',
-        highestQualification: 'LL.B / Dip Tax',
+        highestQualification: 'MSc Finance / CFA Level II',
         currentSalary: 'KES 195,000',
-        tentativeJoiningDate: '2026-11-20',
+        tentativeJoiningDate: '2026-12-10',
         addedBy: 'Managing Partner',
-        addedTime: '10-Nov-2026 11:15 AM',
+        addedTime: '20-Nov-2026 15:20 PM',
         modifiedBy: 'Managing Partner',
-        modifiedTime: '13-Nov-2026 16:45 PM',
-      },
-      {
-        id: 'cnd-004',
-        candidateId: 'CND-2026-0004',
-        firstName: 'Kevin',
-        lastName: 'Parker',
-        email: 'kevinparker@zylker.com',
-        officialEmail: `kevin.parker@${domain}`,
-        onboardingStatus: 'In Progress',
-        department: 'ICT & Digital',
-        sourceOfHire: 'Career Site',
-        gender: 'Male',
-        maritalStatus: 'Single',
-        aboutMe: 'Cloud infrastructure & Microsoft 365 systems administrator',
-        citizenship: 'Kenyan',
-        nickName: 'Kev',
-        expertise: 'Azure & Systems Architecture',
-        joiningDate: '2026-11-22',
-        title: 'ICT Systems Engineer',
-        location: 'Nairobi',
-        phone: '+254 711 000 104',
-        experience: '6 Years',
-        highestQualification: 'BSc Computer Science',
-        currentSalary: 'KES 240,000',
-        tentativeJoiningDate: '2026-11-22',
-        addedBy: 'Operations Director',
-        addedTime: '11-Nov-2026 15:40 PM',
-        modifiedBy: 'HR Lead',
-        modifiedTime: '14-Nov-2026 09:10 AM',
-      },
-      {
-        id: 'cnd-005',
-        candidateId: 'CND-2026-0005',
-        firstName: 'David',
-        lastName: 'Rickman',
-        email: 'davidrickman@zylker.com',
-        officialEmail: `david.rickman@${domain}`,
-        onboardingStatus: 'Offer Sent',
-        department: 'Operations',
-        sourceOfHire: 'Agency',
-        gender: 'Male',
-        maritalStatus: 'Married',
-        aboutMe: 'Business operations & project workflow lead',
-        citizenship: 'Kenyan',
-        nickName: 'Dave',
-        expertise: 'Operations Management',
-        joiningDate: '2026-11-25',
-        title: 'Operations Analyst',
-        location: 'Nairobi',
-        phone: '+254 711 000 105',
-        experience: '4 Years',
-        highestQualification: 'BBA / PMP',
-        currentSalary: 'KES 210,000',
-        tentativeJoiningDate: '2026-11-25',
-        addedBy: 'Operations Director',
-        addedTime: '09-Nov-2026 10:00 AM',
-        modifiedBy: 'Operations Director',
-        modifiedTime: '12-Nov-2026 14:30 PM',
+        modifiedTime: '24-Nov-2026 16:45 PM',
       },
     ];
+  }
+
+  async function loadCleanCandidates(): Promise<{ cfg: any; list: any[]; domain: string }> {
+    const domain = await resolveOrgDomain();
+    const base = getBaseCandidates(domain);
+    const cfg = await deps.prisma.policyConfiguration.findFirst({
+      where: { code: 'UI_ORG_ONBOARDING_CANDIDATES', status: 'ACTIVE' },
+    });
+    if (!cfg) {
+      return { cfg: null, list: base, domain };
+    }
+    try {
+      const parsed = JSON.parse(cfg.values);
+      const rawList = Array.isArray(parsed) ? parsed : [];
+      const cleaned = rawList.filter((c: any) => {
+        const email = String(c?.email || '').toLowerCase();
+        const officialEmail = String(c?.officialEmail || '').toLowerCase();
+        return !email.includes('@zylker.com') && !officialEmail.includes('@zylker.com') && !email.includes('@example.com');
+      });
+      if (cleaned.length !== rawList.length || cleaned.length === 0) {
+        const existingEmails = new Set(cleaned.map((c: any) => String(c.email || '').toLowerCase()));
+        const merged = [
+          ...cleaned,
+          ...base.filter((b) => !existingEmails.has(b.email.toLowerCase())),
+        ];
+        await deps.prisma.policyConfiguration.update({
+          where: { id: cfg.id },
+          data: { values: JSON.stringify(merged) },
+        });
+        return { cfg, list: merged, domain };
+      }
+      return { cfg, list: cleaned, domain };
+    } catch {
+      return { cfg, list: base, domain };
+    }
   }
 
   registerRoute(router, deps, {
@@ -410,19 +387,8 @@ export function createEmployeeSetupRouter(deps: AppDeps): Router {
     path: '/onboarding/candidates',
     auth: 'session',
     handler: async () => {
-      const domain = await resolveOrgDomain();
-      const cfg = await deps.prisma.policyConfiguration.findFirst({
-        where: { code: 'UI_ORG_ONBOARDING_CANDIDATES', status: 'ACTIVE' },
-      });
-      if (!cfg) {
-        return getBaseCandidates(domain);
-      }
-      try {
-        const parsed = JSON.parse(cfg.values);
-        return Array.isArray(parsed) && parsed.length > 0 ? parsed : getBaseCandidates(domain);
-      } catch {
-        return getBaseCandidates(domain);
-      }
+      const { list } = await loadCleanCandidates();
+      return list;
     },
   });
 
@@ -458,19 +424,7 @@ export function createEmployeeSetupRouter(deps: AppDeps): Router {
       additionalInfo: z.string().optional(),
     }),
     handler: async ({ body, auth }) => {
-      const domain = await resolveOrgDomain();
-      let candidates = getBaseCandidates(domain);
-      const cfg = await deps.prisma.policyConfiguration.findFirst({
-        where: { code: 'UI_ORG_ONBOARDING_CANDIDATES', status: 'ACTIVE' },
-      });
-      if (cfg) {
-        try {
-          const parsed = JSON.parse(cfg.values);
-          if (Array.isArray(parsed)) candidates = parsed;
-        } catch {
-          // fallback
-        }
-      }
+      const { cfg, list: candidates, domain } = await loadCleanCandidates();
 
       const seq = candidates.length + 1;
       const candidateId = `CND-2026-${String(seq).padStart(4, '0')}`;
@@ -538,25 +492,44 @@ export function createEmployeeSetupRouter(deps: AppDeps): Router {
   });
 
   registerRoute(router, deps, {
+    method: 'patch',
+    path: '/onboarding/candidates/:id',
+    auth: 'session',
+    params: z.object({ id: z.string() }),
+    body: z.record(z.any()),
+    handler: async ({ params, body, auth }) => {
+      const { cfg, list } = await loadCleanCandidates();
+      const idx = list.findIndex((c: any) => c.id === params.id || c.candidateId === params.id);
+      if (idx === -1) throw notFound('OnboardingCandidate', params.id);
+      const now = new Date();
+      const formattedDate = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+      const updated = {
+        ...list[idx],
+        ...body,
+        id: list[idx].id,
+        candidateId: list[idx].candidateId,
+        modifiedBy: auth.email || 'HR Operations',
+        modifiedTime: `${formattedDate} ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+      };
+      list[idx] = updated;
+      if (cfg) {
+        await deps.prisma.policyConfiguration.update({
+          where: { id: cfg.id },
+          data: { values: JSON.stringify(list) },
+        });
+      }
+      return updated;
+    },
+  });
+
+  registerRoute(router, deps, {
     method: 'delete',
     path: '/onboarding/candidates/:id',
     auth: 'session',
     params: z.object({ id: z.string() }),
     handler: async ({ params }) => {
-      const domain = await resolveOrgDomain();
-      let candidates = getBaseCandidates(domain);
-      const cfg = await deps.prisma.policyConfiguration.findFirst({
-        where: { code: 'UI_ORG_ONBOARDING_CANDIDATES', status: 'ACTIVE' },
-      });
-      if (cfg) {
-        try {
-          const parsed = JSON.parse(cfg.values);
-          if (Array.isArray(parsed)) candidates = parsed;
-        } catch {
-          // fallback
-        }
-      }
-      const filtered = candidates.filter((c) => c.id !== params.id && c.candidateId !== params.id);
+      const { cfg, list } = await loadCleanCandidates();
+      const filtered = list.filter((c) => c.id !== params.id && c.candidateId !== params.id);
       if (cfg) {
         await deps.prisma.policyConfiguration.update({
           where: { id: cfg.id },

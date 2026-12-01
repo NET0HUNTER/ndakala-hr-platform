@@ -40,11 +40,11 @@ export function UnexpectedAbsenceModal({
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full overflow-hidden">
         <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center font-bold">
+            <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center font-semibold">
               <AlertTriangle size={18} />
             </div>
             <div>
-              <h3 className="font-bold text-sm text-slate-900">Report Unexpected Absence</h3>
+              <h3 className="font-semibold text-sm text-slate-900">Report Unexpected Absence</h3>
               <p className="text-[11px] text-slate-500">Notify line manager & HR of unplanned absence before 8:00 AM</p>
             </div>
           </div>
@@ -56,7 +56,7 @@ export function UnexpectedAbsenceModal({
           </button>
         </div>
 
-        <form onSubmit={handleFormSubmit} className="p-6 space-y-4 text-xs">
+        <form onSubmit={handleFormSubmit} className="p-6 space-y-4 text-[13px]">
           <div>
             <label className="block font-semibold text-slate-700 mb-1.5">Employee</label>
             <select

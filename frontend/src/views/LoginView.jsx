@@ -457,11 +457,11 @@ export function LoginView({
                     <path d="M31 28c0-2.6-2-4.6-4.8-4.6" stroke="#26a69a" strokeWidth="2.5" strokeLinecap="round" fill="none" />
                   </svg>
                 </div>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-[18px] font-bold tracking-tight text-slate-900">
+                <div className="flex items-baseline gap-1.5 font-maiandra">
+                  <span className="text-[18px] font-semibold tracking-tight text-slate-900">
                     Ndakala
                   </span>
-                  <span className="text-[16px] font-normal text-slate-500">
+                  <span className="text-base font-normal text-slate-500">
                     {branding.logoLabel}
                   </span>
                 </div>
@@ -472,10 +472,10 @@ export function LoginView({
             <div key={step} className="animate-step-in">
               {step === 'identify' && (
                 <div className="mb-6">
-                  <h1 className="text-[23px] font-semibold text-slate-900 tracking-tight">
+                  <h1 className="text-[22px] font-semibold text-slate-900 tracking-tight">
                     Sign in
                   </h1>
-                  <p className="text-[13.5px] text-slate-500 mt-1">
+                  <p className="text-[13px] text-slate-500 mt-1">
                     to access <span className="font-medium text-slate-700">Ndakala {branding.logoLabel}</span>
                   </p>
                 </div>
@@ -483,14 +483,14 @@ export function LoginView({
 
               {(step === 'password' || step === 'mfa') && (
                 <div className="mb-5">
-                  <h1 className="text-[23px] font-semibold text-slate-900 tracking-tight">
+                  <h1 className="text-[22px] font-semibold text-slate-900 tracking-tight">
                     {step === 'mfa' ? 'Two-factor verification' : 'Sign in'}
                   </h1>
                   <div className="mt-3 inline-flex items-center gap-2 pl-1.5 pr-3 py-1 bg-[#f5f7fa] border border-[#e2e8f0] rounded-full max-w-full">
-                    <span className="w-6 h-6 rounded-full bg-[#159aff] text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0">
+                    <span className="w-6 h-6 rounded-full bg-[#159aff] text-white text-[11px] font-semibold flex items-center justify-center flex-shrink-0">
                       {getInitials(emailValue)}
                     </span>
-                    <span className="text-[12.5px] font-medium text-slate-700 truncate">
+                    <span className="text-[13px] font-medium text-slate-700 truncate">
                       {emailValue}
                     </span>
                     <button
@@ -506,7 +506,7 @@ export function LoginView({
 
               {step === 'forgot' && (
                 <div className="mb-5">
-                  <h1 className="text-[23px] font-semibold text-slate-900 tracking-tight">
+                  <h1 className="text-[22px] font-semibold text-slate-900 tracking-tight">
                     Reset password
                   </h1>
                   <p className="text-[13px] text-slate-500 mt-1">
@@ -519,7 +519,7 @@ export function LoginView({
               {loginError && (
                 <div
                   role="alert"
-                  className="mb-4 px-3.5 py-2.5 rounded-[5px] bg-[#fff1f2] border border-[#fecdd3] text-[#be123c] text-[12.5px] flex items-start gap-2"
+                  className="mb-4 px-3.5 py-2.5 rounded-[5px] bg-[#fff1f2] border border-[#fecdd3] text-[#be123c] text-[13px] flex items-start gap-2"
                 >
                   <AlertCircle size={15} className="mt-0.5 flex-shrink-0 text-[#e11d48]" />
                   <span>{loginError}</span>
@@ -592,7 +592,7 @@ export function LoginView({
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-between text-[12.5px]">
+                  <div className="flex items-center justify-between text-[13px]">
                     <label className="inline-flex items-center gap-2 text-slate-600 cursor-pointer select-none">
                       <input
                         type="checkbox"
@@ -629,7 +629,7 @@ export function LoginView({
               {/* STEP 3: TOTP MFA CHALLENGE */}
               {step === 'mfa' && (
                 <form onSubmit={handleMfaSubmit} className="space-y-4" noValidate>
-                  <p className="text-[12.5px] text-slate-600 leading-relaxed">
+                  <p className="text-[13px] text-slate-600 leading-relaxed">
                     Enter the 6-digit verification code from your authenticator app to complete sign-in.
                   </p>
                   <div>
@@ -701,7 +701,7 @@ export function LoginView({
                         setRecoveryNotice('');
                         setStep(emailValue ? 'password' : 'identify');
                       }}
-                      className="w-full py-2 text-[12.5px] font-medium text-slate-600 hover:text-slate-900"
+                      className="w-full py-2 text-[13px] font-medium text-slate-600 hover:text-slate-900"
                     >
                       Back to Sign in
                     </button>
@@ -733,7 +733,7 @@ export function LoginView({
         >
           {/* Slide Header & Arrow Controls */}
           <div className="flex items-center justify-between">
-            <span className="px-2.5 py-0.5 text-[10.5px] font-semibold text-[#159aff] bg-[#eff6ff] border border-[#dbeafe] rounded-full transition-colors">
+            <span className="px-2.5 py-0.5 text-[11px] font-semibold text-[#159aff] bg-[#eff6ff] border border-[#dbeafe] rounded-full transition-colors">
               {PLATFORM_SLIDES[activeSlide].badge}
             </span>
             <div className="flex items-center gap-1">
@@ -768,10 +768,10 @@ export function LoginView({
                 <div key={slide.id} className="w-full flex-shrink-0 text-center px-1 space-y-4">
                   <PlatformSlideArt slideId={slide.id} />
                   <div className="space-y-2 max-w-[290px] mx-auto">
-                    <h2 className="text-[15.5px] font-semibold text-slate-900 leading-snug">
+                    <h2 className="text-[15px] font-semibold text-slate-900 leading-snug">
                       {slide.title}
                     </h2>
-                    <p className="text-[12.5px] text-slate-500 leading-relaxed">
+                    <p className="text-[13px] text-slate-500 leading-relaxed">
                       {slide.description}
                     </p>
                   </div>
@@ -779,7 +779,7 @@ export function LoginView({
                     {slide.highlights.map((tag) => (
                       <span
                         key={tag}
-                        className="px-2 py-0.5 text-[10.5px] font-medium text-slate-600 bg-white border border-slate-200/90 rounded-full shadow-2xs"
+                        className="px-2 py-0.5 text-[11px] font-medium text-slate-600 bg-white border border-slate-200/90 rounded-full shadow-2xs"
                       >
                         {tag}
                       </span>
@@ -812,7 +812,7 @@ export function LoginView({
       </div>
 
       {/* Bottom Legal Footer */}
-      <footer className="relative z-10 mt-6 text-center text-[11.5px] text-emerald-100/80 space-y-1">
+      <footer className="relative z-10 mt-6 text-center text-[11px] text-emerald-100/80 space-y-1">
         <p>
           &copy; 2026 {branding.orgName}. All Rights Reserved. &bull; 246 Owashika Road, Lavington, Nairobi
         </p>

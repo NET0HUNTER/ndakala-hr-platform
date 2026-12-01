@@ -60,7 +60,7 @@ export function PromptModal({
     >
       <div className="bg-white rounded-xl border border-slate-200 shadow-2xl max-w-lg w-full overflow-hidden">
         <div className="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
-          <h3 className="font-bold text-sm text-slate-800">{title}</h3>
+          <h3 className="font-semibold text-sm text-slate-800">{title}</h3>
           <button
             onClick={onCancel}
             disabled={loading}
@@ -169,7 +169,7 @@ export function ConfirmModal({
     >
       <div className="bg-white rounded-xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
         <div className="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
-          <h3 className="font-bold text-sm text-slate-800">{title}</h3>
+          <h3 className="font-semibold text-sm text-slate-800">{title}</h3>
           <button
             onClick={onCancel}
             disabled={loading}

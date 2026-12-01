@@ -145,10 +145,14 @@ export default function TimeTrackerView({ currentUser, employees = [], onShowToa
         setRateForm((f) => ({ ...f, employeeId: employees[0].id }));
       }
 
-      // Rate cards (only succeeds if timetracker.rates.view permission is present)
-      apiGet('/api/v1/timetracker/rates')
-        .then((r) => setRates(unwrapList(r)))
-        .catch(() => setRates([]));
+      // Rate cards (only load if timetracker.rates.view permission is present)
+      if (canViewRates) {
+        apiGet('/api/v1/timetracker/rates')
+          .then((r) => setRates(unwrapList(r)))
+          .catch(() => setRates([]));
+      } else {
+        setRates([]);
+      }
     } finally {
       setLoading(false);
     }
@@ -339,7 +343,7 @@ export default function TimeTrackerView({ currentUser, employees = [], onShowToa
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#edf1f7] overflow-hidden text-xs">
+    <div className="flex flex-col h-full bg-[#edf1f7] overflow-hidden text-[13px]">
       {/* Sub-navigation bar */}
       <div className="bg-white border-b border-slate-200 px-5 flex items-center justify-between h-11 flex-shrink-0">
         <div className="flex items-center space-x-5 h-full overflow-x-auto">
@@ -447,7 +451,7 @@ export default function TimeTrackerView({ currentUser, employees = [], onShowToa
         </button>
 
         <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200">
-          <span className="px-2.5 py-1.5 rounded bg-emerald-600 text-white font-mono font-bold">
+          <span className="px-2.5 py-1.5 rounded bg-emerald-600 text-white font-mono font-semibold">
             {formatTimer(timerSeconds)}
           </span>
           <button
@@ -594,12 +598,12 @@ export default function TimeTrackerView({ currentUser, employees = [], onShowToa
                       <td className="py-2.5 px-3 text-slate-700 max-w-xs">
                         <div className="truncate">{log.description}</div>
                         {log.status === 'REJECTED' && log.rejectionReason && (
-                          <div className="text-[10px] text-rose-600 truncate">Reason: {log.rejectionReason}</div>
+                          <div className="text-[11px] text-rose-600 truncate">Reason: {log.rejectionReason}</div>
                         )}
                       </td>
-                      <td className="py-2.5 px-3 font-mono font-bold text-slate-900">{Number(log.hours).toFixed(2)}h</td>
+                      <td className="py-2.5 px-3 font-mono font-semibold text-slate-900">{Number(log.hours).toFixed(2)}h</td>
                       <td className="py-2.5 px-3">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${log.isBillable ? 'bg-blue-50 text-[#0088ff]' : 'bg-slate-100 text-slate-500'}`}>
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${log.isBillable ? 'bg-blue-50 text-[#0088ff]' : 'bg-slate-100 text-slate-500'}`}>
                           {log.isBillable ? 'BILLABLE' : 'NON-BILLABLE'}
                         </span>
                       </td>
@@ -609,7 +613,7 @@ export default function TimeTrackerView({ currentUser, employees = [], onShowToa
                           : 'Restricted (RBAC)'}
                       </td>
                       <td className="py-2.5 px-3">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
                           log.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-800' :
                           log.status === 'LOCKED' ? 'bg-slate-800 text-white' :
                           log.status === 'REJECTED' ? 'bg-rose-100 text-rose-700' :
@@ -689,7 +693,7 @@ export default function TimeTrackerView({ currentUser, employees = [], onShowToa
             {canManageProjects && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <form onSubmit={handleCreateClient} className="bg-white rounded-md border border-slate-200 p-4 space-y-3">
-                  <h4 className="font-bold text-slate-800">Register Client Organization</h4>
+                  <h4 className="font-semibold text-slate-800">Register Client Organization</h4>
                   <div className="grid grid-cols-2 gap-2">
                     <input required placeholder="Code (e.g. CLI-004)" value={clientForm.code} onChange={(e) => setClientForm({ ...clientForm, code: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded" />
                     <input required placeholder="Client Name" value={clientForm.name} onChange={(e) => setClientForm({ ...clientForm, name: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded" />
@@ -700,7 +704,7 @@ export default function TimeTrackerView({ currentUser, employees = [], onShowToa
                 </form>
 
                 <form onSubmit={handleCreateProject} className="bg-white rounded-md border border-slate-200 p-4 space-y-3">
-                  <h4 className="font-bold text-slate-800">Create Advisory Project & Budget</h4>
+                  <h4 className="font-semibold text-slate-800">Create Advisory Project & Budget</h4>
                   <div className="grid grid-cols-3 gap-2">
                     <input required placeholder="PRJ Code" value={projectForm.code} onChange={(e) => setProjectForm({ ...projectForm, code: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded" />
                     <input required placeholder="Project Name" value={projectForm.name} onChange={(e) => setProjectForm({ ...projectForm, name: e.target.value })} className="col-span-2 px-2.5 py-1.5 border border-slate-300 rounded" />
@@ -731,15 +735,15 @@ export default function TimeTrackerView({ currentUser, employees = [], onShowToa
               <div key={prj.id} className="bg-white rounded-md border border-slate-200 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
                   <div>
-                    <span className="font-mono text-[11px] font-bold text-[#0088ff] mr-2">{prj.code}</span>
-                    <span className="text-sm font-bold text-slate-900">{prj.name}</span>
+                    <span className="font-mono text-[11px] font-semibold text-[#0088ff] mr-2">{prj.code}</span>
+                    <span className="text-sm font-semibold text-slate-900">{prj.name}</span>
                     <span className="text-slate-400 ml-2">({prj.client?.name}) • {prj.startDate} → {prj.endDate}</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-slate-500">{prj.metrics?.totalHours || 0}h ({prj.metrics?.billabilityPct || 0}% billable)</span>
                     <span className="font-mono font-semibold text-slate-700">Budget: {fmtKes(prj.budgetAmountKes)}</span>
                     {health && (
-                      <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${healthBadgeClass(health.status)}`}>
+                      <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${healthBadgeClass(health.status)}`}>
                         {health.label} ({health.burnPct}%)
                       </span>
                     )}
@@ -807,7 +811,7 @@ export default function TimeTrackerView({ currentUser, employees = [], onShowToa
           <div className="bg-white rounded-md border border-slate-200 p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <h4 className="font-bold text-slate-900 text-sm">Employee Cost & Client Billing Rate Cards</h4>
+                <h4 className="font-semibold text-slate-900 text-sm">Employee Cost & Client Billing Rate Cards</h4>
                 <p className="text-slate-500">Protected by RBAC (`timetracker.rates.view` / `timetracker.rates.manage`). Rates snapshot onto each new TimeLog.</p>
               </div>
             </div>
@@ -873,7 +877,7 @@ export default function TimeTrackerView({ currentUser, employees = [], onShowToa
                 }}
                 className="bg-white rounded-md border border-slate-200 p-4 flex flex-wrap items-center gap-3"
               >
-                <span className="font-bold text-slate-800">Open Period:</span>
+                <span className="font-semibold text-slate-800">Open Period:</span>
                 <input required value={newPeriodForm.name} onChange={(e) => setNewPeriodForm({ ...newPeriodForm, name: e.target.value })} placeholder="Period Name" className="px-2.5 py-1.5 border border-slate-300 rounded" />
                 <input type="date" required value={newPeriodForm.startDate} onChange={(e) => setNewPeriodForm({ ...newPeriodForm, startDate: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded" />
                 <input type="date" required value={newPeriodForm.endDate} onChange={(e) => setNewPeriodForm({ ...newPeriodForm, endDate: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded" />
@@ -897,8 +901,8 @@ export default function TimeTrackerView({ currentUser, employees = [], onShowToa
                   <div>
                     <div className="flex items-center gap-2">
                       {per.status === 'LOCKED' ? <Lock size={15} className="text-rose-600" /> : <Unlock size={15} className="text-emerald-600" />}
-                      <span className="text-sm font-bold text-slate-900">{per.name}</span>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${per.status === 'LOCKED' ? 'bg-slate-900 text-white' : 'bg-emerald-100 text-emerald-800'}`}>
+                      <span className="text-sm font-semibold text-slate-900">{per.name}</span>
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${per.status === 'LOCKED' ? 'bg-slate-900 text-white' : 'bg-emerald-100 text-emerald-800'}`}>
                         {per.status}
                       </span>
                     </div>
@@ -951,15 +955,15 @@ export default function TimeTrackerView({ currentUser, employees = [], onShowToa
               ].map((card) => (
                 <div key={card.label} className="bg-white rounded-md border border-slate-200 p-3.5">
                   <p className="text-[11px] font-semibold text-slate-500">{card.label}</p>
-                  <p className="text-base font-bold text-slate-900 mt-1 font-mono">{card.value}</p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">{card.sub}</p>
+                  <p className="text-base font-semibold text-slate-900 mt-1 font-mono">{card.value}</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">{card.sub}</p>
                 </div>
               ))}
             </div>
 
             <div className="bg-white rounded-md border border-slate-200 overflow-hidden">
               <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                <h4 className="font-bold text-slate-800">Mon-Fri Resource Capacity Utilization ({utilization?.startDate} → {utilization?.endDate})</h4>
+                <h4 className="font-semibold text-slate-800">Mon-Fri Resource Capacity Utilization ({utilization?.startDate} → {utilization?.endDate})</h4>
                 <span className="font-mono text-slate-500">{utilization?.workingDays || 0} Mon-Fri Days • {utilization?.expectedHoursPerEmployee || 0}h Expected/Staff</span>
               </div>
               <table className="w-full text-left border-collapse">
@@ -979,7 +983,7 @@ export default function TimeTrackerView({ currentUser, employees = [], onShowToa
                       <td className="py-2.5 px-4 font-semibold text-slate-800">{emp.fullName} ({emp.employeeNumber})</td>
                       <td className="py-2.5 px-4 text-slate-600">{emp.jobTitle}</td>
                       <td className="py-2.5 px-4 font-mono">{emp.expectedHours}h</td>
-                      <td className="py-2.5 px-4 font-mono font-bold">{emp.loggedHours}h</td>
+                      <td className="py-2.5 px-4 font-mono font-semibold">{emp.loggedHours}h</td>
                       <td className="py-2.5 px-4 font-mono font-semibold text-[#0088ff]">{emp.utilizationPct}%</td>
                       <td className="py-2.5 px-4 font-mono text-emerald-700">{emp.billabilityPct}%</td>
                     </tr>

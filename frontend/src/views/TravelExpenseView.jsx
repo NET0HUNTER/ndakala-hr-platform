@@ -107,7 +107,7 @@ export default function TravelExpenseView({
         estimatedBudgetKes: Number(reqForm.estimatedBudgetKes) || 0,
         advanceRequestedKes: Number(reqForm.advanceRequestedKes) || 0,
       });
-      onShowToast?.('Travel request submitted cleanly.');
+      onShowToast?.('Travel request submitted.');
       setRequestModalOpen(false);
       setReqForm({ ...reqForm, destination: '', purpose: '', clientName: '', notes: '' });
       await loadAll();
@@ -169,7 +169,7 @@ export default function TravelExpenseView({
     .reduce((s, e) => s + Number(e.amountKes || 0), 0);
 
   return (
-    <div className="flex flex-col h-full bg-[#edf1f7] overflow-hidden text-xs">
+    <div className="flex flex-col h-full bg-[#edf1f7] overflow-hidden text-[13px]">
       {/* Sub-Tab Bar */}
       <div className="h-[44px] bg-white border-b border-slate-200 px-5 flex items-center justify-between flex-shrink-0">
         <div className="flex items-center space-x-6 h-full">
@@ -211,20 +211,20 @@ export default function TravelExpenseView({
         {/* KPI Strip */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="bg-white rounded-md border border-slate-200 p-4">
-            <div className="text-[10px] font-bold uppercase text-slate-400">Total Travel Requests</div>
-            <div className="text-lg font-bold text-slate-800 mt-1">{requests.length}</div>
+            <div className="text-[11px] font-semibold uppercase text-slate-400">Total Travel Requests</div>
+            <div className="text-lg font-semibold text-slate-800 mt-1">{requests.length}</div>
           </div>
           <div className="bg-white rounded-md border border-slate-200 p-4">
-            <div className="text-[10px] font-bold uppercase text-slate-400">Pending Approvals</div>
-            <div className="text-lg font-bold text-amber-600 mt-1">{pendingReqCount}</div>
+            <div className="text-[11px] font-semibold uppercase text-slate-400">Pending Approvals</div>
+            <div className="text-lg font-semibold text-amber-600 mt-1">{pendingReqCount}</div>
           </div>
           <div className="bg-white rounded-md border border-slate-200 p-4">
-            <div className="text-[10px] font-bold uppercase text-slate-400">Client-Billable Exposure</div>
-            <div className="text-lg font-bold text-[#0088ff] mt-1">{fmtKes(billableTotalKes)}</div>
+            <div className="text-[11px] font-semibold uppercase text-slate-400">Client-Billable Exposure</div>
+            <div className="text-lg font-semibold text-[#0088ff] mt-1">{fmtKes(billableTotalKes)}</div>
           </div>
           <div className="bg-white rounded-md border border-slate-200 p-4">
-            <div className="text-[10px] font-bold uppercase text-slate-400">Reimbursed Expenses</div>
-            <div className="text-lg font-bold text-emerald-600 mt-1">{fmtKes(reimbursedTotalKes)}</div>
+            <div className="text-[11px] font-semibold uppercase text-slate-400">Reimbursed Expenses</div>
+            <div className="text-lg font-semibold text-emerald-600 mt-1">{fmtKes(reimbursedTotalKes)}</div>
           </div>
         </div>
 
@@ -268,19 +268,19 @@ export default function TravelExpenseView({
                         <div className="font-mono text-[11px]">
                           {r.departureDate} → {r.returnDate}
                         </div>
-                        <div className="text-[10px] text-slate-400">
+                        <div className="text-[11px] text-slate-400">
                           {r.transportMode} • {r.perDiemDays}d per diem
                         </div>
                       </td>
                       <td className="py-3 px-3">
                         <div className="font-mono font-semibold text-slate-800">{fmtKes(r.estimatedBudgetKes)}</div>
                         {Number(r.advanceRequestedKes) > 0 && (
-                          <div className="text-[10px] text-amber-700">Adv: {fmtKes(r.advanceRequestedKes)}</div>
+                          <div className="text-[11px] text-amber-700">Adv: {fmtKes(r.advanceRequestedKes)}</div>
                         )}
                       </td>
                       <td className="py-3 px-3 text-center">
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
                             r.billableToClient
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : 'bg-slate-100 text-slate-600 border-slate-200'
@@ -291,7 +291,7 @@ export default function TravelExpenseView({
                       </td>
                       <td className="py-3 px-3 text-center">
                         <span
-                          className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${
+                          className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${
                             STATUS_BADGE[r.status] || STATUS_BADGE.SUBMITTED
                           }`}
                         >
@@ -365,18 +365,18 @@ export default function TravelExpenseView({
                       <td className="py-3 px-4 font-semibold text-slate-800">{ex.employeeName}</td>
                       <td className="py-3 px-3">
                         <div className="font-semibold text-slate-800">{ex.category.replace('_', ' ')}</div>
-                        <div className="font-mono text-[10px] text-slate-400">{ex.expenseDate}</div>
+                        <div className="font-mono text-[11px] text-slate-400">{ex.expenseDate}</div>
                       </td>
                       <td className="py-3 px-3">
                         <div className="font-mono text-[11px] text-slate-700">{ex.receiptRef}</div>
                         {ex.notes && <div className="text-[11px] text-slate-500">{ex.notes}</div>}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono font-bold text-slate-800">
+                      <td className="py-3 px-3 text-right font-mono font-semibold text-slate-800">
                         {fmtKes(ex.amountKes)}
                       </td>
                       <td className="py-3 px-3 text-center">
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
                             ex.billableToClient
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : 'bg-slate-100 text-slate-600 border-slate-200'
@@ -387,7 +387,7 @@ export default function TravelExpenseView({
                       </td>
                       <td className="py-3 px-3 text-center">
                         <span
-                          className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${
+                          className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${
                             STATUS_BADGE[ex.status] || STATUS_BADGE.SUBMITTED
                           }`}
                         >
@@ -439,7 +439,7 @@ export default function TravelExpenseView({
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden">
             <div className="bg-[#191f3a] text-white px-5 py-3.5 flex items-center justify-between">
-              <h3 className="text-xs font-bold flex items-center gap-2">
+              <h3 className="text-xs font-semibold flex items-center gap-2">
                 <Calendar size={15} className="text-[#0088ff]" />
                 <span>New Travel Request</span>
               </h3>
@@ -447,7 +447,7 @@ export default function TravelExpenseView({
                 <X size={16} />
               </button>
             </div>
-            <form onSubmit={handleCreateRequest} className="p-5 space-y-3 text-xs">
+            <form onSubmit={handleCreateRequest} className="p-5 space-y-3 text-[13px]">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Destination *</label>
@@ -571,7 +571,7 @@ export default function TravelExpenseView({
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden">
             <div className="bg-[#191f3a] text-white px-5 py-3.5 flex items-center justify-between">
-              <h3 className="text-xs font-bold flex items-center gap-2">
+              <h3 className="text-xs font-semibold flex items-center gap-2">
                 <DollarSign size={15} className="text-emerald-400" />
                 <span>Log Travel Expense Claim</span>
               </h3>
@@ -579,7 +579,7 @@ export default function TravelExpenseView({
                 <X size={16} />
               </button>
             </div>
-            <form onSubmit={handleCreateExpense} className="p-5 space-y-3 text-xs">
+            <form onSubmit={handleCreateExpense} className="p-5 space-y-3 text-[13px]">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Expense Category</label>

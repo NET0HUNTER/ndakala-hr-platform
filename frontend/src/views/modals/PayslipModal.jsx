@@ -44,11 +44,11 @@ export function PayslipModal({ isOpen, onClose, slip, onDownloadPdf }) {
         {/* Header */}
         <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-[#4271b8] text-white flex items-center justify-center font-bold">
+            <div className="w-8 h-8 rounded-lg bg-[#4271b8] text-white flex items-center justify-center font-semibold">
               <DollarSign size={18} />
             </div>
             <div>
-              <h3 className="font-bold text-sm">Employee Payslip Statement</h3>
+              <h3 className="text-ui-card">Employee Payslip Statement</h3>
               <p className="text-[11px] text-slate-400">
                 Ndakala Advisory LLP • 246 Owashika Road, Lavington, Nairobi
               </p>
@@ -63,31 +63,31 @@ export function PayslipModal({ isOpen, onClose, slip, onDownloadPdf }) {
         </div>
 
         {/* Payslip Content */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs text-slate-800">
+        <div className="flex-1 overflow-y-auto p-6 space-y-5 text-[13px] text-slate-800">
           {/* Employee & Period Summary Header */}
           <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px]">
             <div>
-              <span className="text-slate-400 block font-semibold uppercase text-[10px]">Employee</span>
-              <span className="font-bold text-slate-900 text-xs">
+              <span className="text-slate-400 block font-semibold uppercase text-[11px]">Employee</span>
+              <span className="font-semibold text-slate-900 text-xs">
                 {slip.employee ? `${slip.employee.firstName} ${slip.employee.lastName}` : slip.employeeName || 'Staff Member'}
               </span>
               <span className="text-slate-500 block font-mono">{slip.employee?.employeeNumber || slip.employeeRef || slip.slipNumber || 'NDA-STAFF'}</span>
             </div>
             <div>
-              <span className="text-slate-400 block font-semibold uppercase text-[10px]">Pay Period</span>
-              <span className="font-bold text-slate-800">
+              <span className="text-slate-400 block font-semibold uppercase text-[11px]">Pay Period</span>
+              <span className="font-semibold text-slate-800">
                 {slip.period?.name || slip.run?.period?.name || slip.payrollRun?.period?.name || 'Monthly Payroll'}
               </span>
               <span className="text-slate-500 block">Currency: KES</span>
             </div>
             <div>
-              <span className="text-slate-400 block font-semibold uppercase text-[10px]">Taxable Pay</span>
-              <span className="font-mono font-bold text-slate-800">KES {fmt(slip.taxablePay)}</span>
+              <span className="text-slate-400 block font-semibold uppercase text-[11px]">Taxable Pay</span>
+              <span className="font-mono font-semibold text-slate-800">KES {fmt(slip.taxablePay)}</span>
               <span className="text-slate-500 block">Personal Relief: 2,400</span>
             </div>
             <div>
-              <span className="text-slate-400 block font-semibold uppercase text-[10px]">Status</span>
-              <span className="font-bold text-emerald-700 block">{slip.run?.status || 'PROCESSED'}</span>
+              <span className="text-slate-400 block font-semibold uppercase text-[11px]">Status</span>
+              <span className="font-semibold text-emerald-700 block">{slip.run?.status || 'PROCESSED'}</span>
               <span className="text-slate-500 block">Bank EFT</span>
             </div>
           </div>
@@ -96,7 +96,7 @@ export function PayslipModal({ isOpen, onClose, slip, onDownloadPdf }) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Earnings Section */}
             <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
-              <div className="bg-slate-50 px-4 py-2.5 border-b border-slate-200 font-bold text-xs text-slate-900 flex justify-between">
+              <div className="bg-slate-50 px-4 py-2.5 border-b border-slate-200 font-semibold text-xs text-slate-900 flex justify-between">
                 <span>Earnings & Allowances</span>
                 <span className="text-emerald-700 font-mono">KES {fmt(slip.grossPay)}</span>
               </div>
@@ -122,7 +122,7 @@ export function PayslipModal({ isOpen, onClose, slip, onDownloadPdf }) {
 
             {/* Statutory & Voluntary Deductions */}
             <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
-              <div className="bg-slate-50 px-4 py-2.5 border-b border-slate-200 font-bold text-xs text-slate-900 flex justify-between">
+              <div className="bg-slate-50 px-4 py-2.5 border-b border-slate-200 font-semibold text-xs text-slate-900 flex justify-between">
                 <span>Statutory & Other Deductions</span>
                 <span className="text-rose-700 font-mono">
                   -KES {fmt(slip.totalEmployeeDeductions ?? slip.totalDeductions ?? deductions.reduce((s, d) => s + Number(d.amount || 0), 0))}
@@ -173,7 +173,7 @@ export function PayslipModal({ isOpen, onClose, slip, onDownloadPdf }) {
 
           {/* Employer Contributions */}
           <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
-            <div className="bg-slate-50 px-4 py-2 border-b border-slate-200 font-bold text-xs text-slate-900 flex justify-between items-center">
+            <div className="bg-slate-50 px-4 py-2 border-b border-slate-200 font-semibold text-xs text-slate-900 flex justify-between items-center">
               <span>Employer Statutory Contributions (NSSF & Housing Levy Match)</span>
               <span className="text-slate-600 font-mono text-[11px]">
                 Total Employer Cost: KES {fmt(slip.totalEmployerCosts ?? slip.totalEmployerCost ?? Number(slip.grossPay || 0) + Number(slip.employerContributionsTotal || 0))}
@@ -183,8 +183,8 @@ export function PayslipModal({ isOpen, onClose, slip, onDownloadPdf }) {
               <div className="p-3 bg-slate-50/30 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                 {employerContribs.map((ec, idx) => (
                   <div key={idx} className="p-2 bg-white rounded border border-slate-200">
-                    <span className="text-[10px] text-slate-400 block font-semibold">{ec.name || ec.componentName || ec.componentCode}</span>
-                    <span className="font-mono font-bold text-slate-800">KES {fmt(ec.amount)}</span>
+                    <span className="text-[11px] text-slate-400 block font-semibold">{ec.name || ec.componentName || ec.componentCode}</span>
+                    <span className="font-mono font-semibold text-slate-800">KES {fmt(ec.amount)}</span>
                   </div>
                 ))}
               </div>
@@ -194,10 +194,10 @@ export function PayslipModal({ isOpen, onClose, slip, onDownloadPdf }) {
           {/* Net Pay Callout */}
           <div className="p-5 bg-slate-900 rounded-xl text-white flex justify-between items-center shadow-md">
             <div>
-              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">
+              <span className="text-[11px] uppercase font-semibold tracking-wider text-slate-400 block">
                 Net Take-Home Pay
               </span>
-              <span className="text-2xl font-black tracking-tight text-white font-mono mt-0.5 block">
+              <span className="text-2xl font-semibold tracking-tight text-white font-mono mt-0.5 block">
                 KES {fmt(slip.netPay)}
               </span>
             </div>

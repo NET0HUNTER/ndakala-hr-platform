@@ -134,6 +134,7 @@ export default function PayrollView({
   });
 
   const loadPayrollExtras = useCallback(async () => {
+    if (!canManagePayroll) return;
     const [cfgRes, compRes, rsRes, rolesRes] = await Promise.all([
       apiGet('/api/v1/workspace/ui-config?key=PAYROLL_WIZARD').catch(() => ({ configs: {} })),
       apiGet('/api/v1/payroll/components').catch(() => []),
@@ -157,7 +158,7 @@ export default function PayrollView({
     setAvailableRoles(unwrapList(rolesRes));
     setComponents(unwrapList(compRes));
     setRuleSets(unwrapList(rsRes));
-  }, []);
+  }, [canManagePayroll]);
 
   useEffect(() => {
     loadPayrollExtras();
@@ -228,7 +229,7 @@ export default function PayrollView({
           {/* Left Panel: Compensation Desk Illustration (01:58 of hr2.webm) */}
           <div className="lg:col-span-5 bg-[#f5f8ff] p-8 flex flex-col justify-between border-r border-slate-100">
             <div>
-              <h2 className="text-xl font-bold text-slate-800 mb-2">Compensation</h2>
+              <h2 className="text-ui-title text-slate-800 mb-2">Compensation</h2>
               <p className="text-xs text-slate-600 leading-relaxed">
                 Record and manage compensation policies, processes and data in a central space
               </p>
@@ -261,7 +262,7 @@ export default function PayrollView({
             {wizardStep === 0 && (
               <>
                 <div>
-                  <h3 className="text-base font-bold text-slate-800 mb-1">Overview of Module</h3>
+                  <h3 className="text-base font-semibold text-slate-800 mb-1">Overview of Module</h3>
                   <p className="text-xs text-slate-500 mb-5">
                     Get to know the essential functions of the Ndakala People Compensation & Kenyan Statutory Payroll service
                   </p>
@@ -353,7 +354,7 @@ export default function PayrollView({
 
                   {/* STEP 1: Salary Currencies (02:15 - 02:36 of hr2.webm) */}
                   {wizardStep === 1 && (
-                    <div className="border border-slate-200 rounded-xl p-6 space-y-5 text-xs">
+                    <div className="border border-slate-200 rounded-xl p-6 space-y-5 text-[13px]">
                       <div className="flex items-start gap-3">
                         <div className="p-2.5 rounded-lg bg-slate-100 text-slate-700">
                           <DollarSign size={20} />
@@ -439,7 +440,7 @@ export default function PayrollView({
 
                   {/* STEP 2: Applicability (02:37 - 02:46 of hr2.webm) */}
                   {wizardStep === 2 && (
-                    <div className="border border-slate-200 rounded-xl p-6 space-y-5 text-xs">
+                    <div className="border border-slate-200 rounded-xl p-6 space-y-5 text-[13px]">
                       <div className="flex items-start gap-3">
                         <div className="p-2.5 rounded-lg bg-slate-100 text-slate-700">
                           <Lock size={20} />
@@ -508,7 +509,7 @@ export default function PayrollView({
 
                   {/* STEP 3: Complete Setup (02:47 - 02:56 of hr2.webm) */}
                   {wizardStep === 3 && (
-                    <div className="border border-slate-200 rounded-xl p-6 space-y-4 text-xs">
+                    <div className="border border-slate-200 rounded-xl p-6 space-y-4 text-[13px]">
                       <div>
                         <p className="font-semibold text-slate-800 mb-1.5">
                           Who can view the compensation service?
@@ -705,7 +706,7 @@ export default function PayrollView({
       </div>
 
       {/* Right Content Canvas */}
-      <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+      <div className="flex-1 overflow-y-auto p-5 space-y-4 text-[13px]">
         {/* 1. GENERAL (03:01 - 03:04 of hr2.webm) */}
         {activeLeftTab === 'general' && (
           <div className="space-y-4 max-w-5xl">
@@ -1077,21 +1078,21 @@ export default function PayrollView({
                         <div key={run.id} className="p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70">
                           <div>
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono font-bold text-slate-900">Run #{run.runNumber || run.id.slice(0, 8)}</span>
+                              <span className="font-mono font-semibold text-slate-900">Run #{run.runNumber || run.id.slice(0, 8)}</span>
                               <span className="font-semibold text-slate-800">{run.period?.name || 'Pay Period'}</span>
                               {run.runType === 'ADJUSTMENT' && (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                                <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">
                                   ADJUSTMENT
                                 </span>
                               )}
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
                                 run.status === 'LOCKED' ? 'bg-slate-900 text-white' :
                                 run.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' :
                                 run.status === 'UNDER_REVIEW' || run.status === 'REVIEWED' || run.status === 'SUBMITTED' ? 'bg-amber-50 text-amber-800' :
                                 'bg-blue-50 text-[#0088ff]'
                               }`}>{run.status}</span>
                               {run.auditHash && (
-                                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600" title={run.auditHash}>
+                                <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600" title={run.auditHash}>
                                   SHA-256: {run.auditHash.slice(0, 12)}...
                                 </span>
                               )}
@@ -1167,7 +1168,7 @@ export default function PayrollView({
                                 onClick={async () => {
                                   try {
                                     await apiPost(`/api/v1/payroll/runs/${run.id}/lock`, {});
-                                    onShowToast && onShowToast('Payroll run locked cleanly.');
+                                    onShowToast && onShowToast('Payroll run locked.');
                                     onRefreshAll && (await onRefreshAll());
                                   } catch (err) {
                                     onShowToast && onShowToast(err?.message || 'Lock failed', 'error');
@@ -1310,13 +1311,13 @@ export default function PayrollView({
                           return (
                             <tr key={ps.id} className="hover:bg-slate-50">
                               <td className="py-2.5 px-4 font-medium text-slate-800">
-                                {ps.employeeName} <span className="font-mono text-[10px] text-slate-400">({ps.employeeRef})</span>
+                                {ps.employeeName} <span className="font-mono text-[11px] text-slate-400">({ps.employeeRef})</span>
                               </td>
                               <td className="py-2.5 px-4 font-mono text-[11px] text-slate-500">{ps.accountNumberMasked || '****0000'}</td>
                               <td className="py-2.5 px-4">{Number(ps.grossPay || 0).toLocaleString()}</td>
                               <td className="py-2.5 px-4 text-rose-600">{payeAmt.toLocaleString()}</td>
                               <td className="py-2.5 px-4 text-slate-600">{statutoryOther.toLocaleString()}</td>
-                              <td className="py-2.5 px-4 font-bold text-emerald-700">{Number(ps.netPay || 0).toLocaleString()}</td>
+                              <td className="py-2.5 px-4 font-semibold text-emerald-700">{Number(ps.netPay || 0).toLocaleString()}</td>
                               <td className="py-2.5 px-4 text-right">
                                 <button
                                   type="button"
@@ -1381,14 +1382,14 @@ export default function PayrollView({
                       <tr key={ps.id} className="hover:bg-slate-50">
                         <td className="py-2.5 px-4 font-medium text-slate-800">
                           <div>{ps.employeeName || (ps.employee ? `${ps.employee.firstName} ${ps.employee.lastName}` : ps.employeeId)}</div>
-                          <div className="text-[10px] text-slate-400">
+                          <div className="text-[11px] text-slate-400">
                             {ps.period?.name || 'Monthly Payroll'} {ps.employeeRef ? `• ${ps.employeeRef}` : ''}
                           </div>
                         </td>
                         <td className="py-2.5 px-4">{Number(ps.grossPay || 0).toLocaleString()}</td>
                         <td className="py-2.5 px-4 text-rose-600">{payeAmt.toLocaleString()}</td>
                         <td className="py-2.5 px-4 text-slate-600">{statutoryOther.toLocaleString()}</td>
-                        <td className="py-2.5 px-4 font-bold text-emerald-700">{Number(ps.netPay || 0).toLocaleString()}</td>
+                        <td className="py-2.5 px-4 font-semibold text-emerald-700">{Number(ps.netPay || 0).toLocaleString()}</td>
                         <td className="py-2.5 px-4 text-right">
                           <button
                             type="button"
@@ -1500,7 +1501,7 @@ export default function PayrollView({
                       components: compsPayload,
                       changeReason: assignForm.changeReason,
                     });
-                    onShowToast && onShowToast('Employee compensation assigned cleanly.');
+                    onShowToast && onShowToast('Employee compensation assigned.');
                   } catch (err) {
                     onShowToast && onShowToast(err?.message || 'Salary assignment failed', 'error');
                   }
@@ -1749,7 +1750,7 @@ export default function PayrollView({
             </div>
             <div className="p-4 bg-emerald-50 border border-emerald-200 rounded flex items-center justify-between">
               <span className="font-semibold text-emerald-900">Estimated Net Take-Home Pay</span>
-              <span className="text-base font-bold text-emerald-700">KES {netPay.toLocaleString()}</span>
+              <span className="text-base font-semibold text-emerald-700">KES {netPay.toLocaleString()}</span>
             </div>
             {simResult && (
               <pre className="p-3 bg-slate-50 rounded border text-[11px] font-mono overflow-x-auto">

@@ -197,9 +197,26 @@ export default function MyWorkspaceView({
     description: '',
   });
 
-  // Calendar Month State (05:50 of hr.webm)
-  const [calMonth, setCalMonth] = useState(10); // 10 = Nov (0-indexed)
-  const [calYear, setCalYear] = useState(2026);
+  // Calendar Month State (Dynamic current month/year)
+  const [calMonth, setCalMonth] = useState(() => new Date().getMonth());
+  const [calYear, setCalYear] = useState(() => new Date().getFullYear());
+
+  // Role & Permission Flags
+  const isHRAdmin =
+    currentUser?.roles?.includes('head_of_hr') ||
+    currentUser?.roles?.includes('managing_partner') ||
+    currentUser?.roles?.includes('operations_director');
+  const isLineManager = currentUser?.roles?.includes('line_manager');
+  const canViewTeam = isHRAdmin || isLineManager;
+
+  useEffect(() => {
+    if (!canViewTeam && topContextTab === 'team' && setTopContextTab) {
+      setTopContextTab('myspace');
+    }
+    if (!canViewTeam && innerTab === 'approvals') {
+      setInnerTab('activities');
+    }
+  }, [canViewTeam, topContextTab, innerTab, setTopContextTab]);
 
   // Live Attendance Punches
   const [punches, setPunches] = useState([]);
@@ -359,22 +376,23 @@ export default function MyWorkspaceView({
 
   const matchedEmp = employees.find(
     (e) =>
-      (currentUser?.email && (e.email === currentUser.email || e.workEmail === currentUser.email)) ||
-      (currentUser?.employeeId && e.id === currentUser.employeeId)
+      (currentUser?.email && (e.email === currentUser.email || e.workEmail === currentUser.email || e.personalEmail === currentUser.email)) ||
+      (currentUser?.employeeId && e.id === currentUser.employeeId) ||
+      (currentUser?.id && e.userId === currentUser.id)
   );
   const currentEmp = matchedEmp || {
     id: currentUser?.employeeId || currentUser?.id || '',
-    employeeNumber: currentUser?.employeeNumber || '-',
+    employeeNumber: (currentUser?.employeeNumber && currentUser.employeeNumber !== '-') ? currentUser.employeeNumber : '',
     fullName: currentUser?.fullName || currentUser?.name || 'Workspace User',
-    email: currentUser?.email || '-',
-    workEmail: currentUser?.email || '-',
+    email: currentUser?.email || '',
+    workEmail: currentUser?.email || '',
     department: currentUser?.department || 'Executive & Advisory',
     jobTitle: currentUser?.role ? String(currentUser.role).replace(/_/g, ' ') : 'Staff',
     employmentType: 'Permanent',
     status: 'ACTIVE',
     hireDate: currentUser?.createdAt || null,
-    phone: '-',
-    phoneNumber: '-',
+    phone: '',
+    phoneNumber: '',
   };
 
   const pendingLeaveApprovals = leaveRequests.filter((r) => r.status === 'PENDING_APPROVAL');
@@ -501,7 +519,12 @@ export default function MyWorkspaceView({
 
   // Real reportees / team peers from live backend employee records
   const directReportees = employees.filter((e) => e.managerId && e.managerId === currentUser?.employeeId);
-  const reporteeSource = directReportees.length > 0 ? directReportees : employees.filter((e) => e.id !== currentUser?.employeeId);
+  const deptPeers = employees.filter(
+    (e) => e.id !== currentUser?.employeeId && getEmpDept(e) === getEmpDept(currentEmp)
+  );
+  const reporteeSource = canViewTeam
+    ? (directReportees.length > 0 ? directReportees : employees.filter((e) => e.id !== currentUser?.employeeId))
+    : (deptPeers.length > 0 ? deptPeers : []);
   const reporteesList = reporteeSource.map((e, i) => ({
     id: e.id,
     code: e.employeeNumber || `NDK-${i + 1}`,
@@ -649,9 +672,29 @@ export default function MyWorkspaceView({
           {cells.map((dayNum, idx) => {
             const colIdx = idx % 7;
             const isWeekend = colIdx === 0 || colIdx === 6;
-            const isToday = dayNum === 13 && calMonth === 10 && calYear === 2026;
-            const isPastWorkday =
-              dayNum && !isWeekend && calMonth === 10 && calYear === 2026 && dayNum < 13;
+            const nowDate = new Date();
+            const isToday =
+              dayNum === nowDate.getDate() &&
+              calMonth === nowDate.getMonth() &&
+              calYear === nowDate.getFullYear();
+            const dateStr = dayNum
+              ? `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`
+              : '';
+            const dayHoliday = dayNum
+              ? holidays.find((h) => String(h.date || '').slice(0, 10) === dateStr)
+              : null;
+            const dayLeave = dayNum
+              ? leaveRequests.find(
+                  (r) =>
+                    (r.employeeId === currentEmp.id || !r.employeeId) &&
+                    r.status === 'APPROVED' &&
+                    String(r.startDate || '').slice(0, 10) <= dateStr &&
+                    String(r.endDate || '').slice(0, 10) >= dateStr
+                )
+              : null;
+            const dayPunch = dayNum
+              ? punches.find((p) => String(p.workDate || '').slice(0, 10) === dateStr)
+              : null;
 
             return (
               <div
@@ -666,20 +709,25 @@ export default function MyWorkspaceView({
                       <span
                         className={`text-xs font-medium ${
                           isToday
-                            ? 'bg-[#0088ff] text-white w-6 h-6 rounded flex items-center justify-center font-bold shadow-2xs'
+                            ? 'bg-[#0088ff] text-white w-6 h-6 rounded flex items-center justify-center font-semibold shadow-2xs'
                             : 'text-slate-600'
                         }`}
                       >
                         {dayNum}
                       </span>
                     </div>
-                    {isPastWorkday && (
-                      <div className="mt-3 px-2.5 py-1 rounded bg-[#fff1f0] border-l-[3px] border-[#ff4d4f] text-[#cf1322] text-[11px] font-medium">
-                        Absent
+                    {dayHoliday && (
+                      <div className="mt-2 px-2 py-1 rounded bg-purple-50 border-l-[3px] border-purple-500 text-purple-700 text-[11px] font-medium truncate">
+                        {dayHoliday.name}
                       </div>
                     )}
-                    {isToday && checkedIn && (
-                      <div className="mt-3 px-2.5 py-1 rounded bg-emerald-50 border-l-[3px] border-emerald-500 text-emerald-700 text-[11px] font-medium">
+                    {!dayHoliday && dayLeave && (
+                      <div className="mt-2 px-2 py-1 rounded bg-blue-50 border-l-[3px] border-[#0088ff] text-[#0088ff] text-[11px] font-medium truncate">
+                        {dayLeave.leaveType?.name || 'On Leave'}
+                      </div>
+                    )}
+                    {!dayHoliday && !dayLeave && (dayPunch || (isToday && checkedIn)) && (
+                      <div className="mt-2 px-2 py-1 rounded bg-emerald-50 border-l-[3px] border-emerald-500 text-emerald-700 text-[11px] font-medium">
                         Present
                       </div>
                     )}
@@ -891,15 +939,6 @@ export default function MyWorkspaceView({
               <Sliders size={13} />
             </button>
           )}
-          {topContextTab === 'myspace' && (
-            <button
-              type="button"
-              onClick={() => handleStepHomeTour(1)}
-              className="text-[11px] text-[#0088ff] hover:underline font-medium ml-2"
-            >
-              Home Tour ({tourStep > 0 ? tourStep : 1}/4)
-            </button>
-          )}
         </div>
       </div>
 
@@ -909,10 +948,10 @@ export default function MyWorkspaceView({
           <div className="bg-white rounded-lg shadow-2xl border border-slate-200 p-6 max-w-md w-full animate-fadeIn">
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded bg-blue-50 text-[#0088ff] text-[10px] font-bold">
+                <span className="px-2 py-0.5 rounded bg-blue-50 text-[#0088ff] text-[11px] font-semibold">
                   Step {tourStep} of 4
                 </span>
-                <h3 className="text-sm font-bold text-slate-900">{currentTour.title}</h3>
+                <h3 className="text-sm font-semibold text-slate-900">{currentTour.title}</h3>
               </div>
               <button
                 type="button"
@@ -989,7 +1028,7 @@ export default function MyWorkspaceView({
                   </div>
 
                   <h3 className="mt-2.5 text-xs font-semibold text-slate-800">
-                    {currentEmp.employeeNumber || '-'} - {getEmpName(currentEmp, currentUser?.fullName || 'Workspace User')}
+                    {currentEmp?.employeeNumber && currentEmp.employeeNumber !== '-' ? `${currentEmp.employeeNumber} • ` : ''}{getEmpName(currentEmp, currentUser?.fullName || currentUser?.name || 'Workspace User')}
                   </h3>
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     {getEmpTitle(currentEmp, currentUser?.role ? String(currentUser.role).replace(/_/g, ' ') : 'Staff')}
@@ -1006,9 +1045,9 @@ export default function MyWorkspaceView({
                   {/* Digital Timer Boxes: [00] : [00] : [00] */}
                   <div className="mt-3 flex items-center justify-center gap-1.5 font-mono text-xs text-slate-700">
                     <span className="px-2 py-1.5 bg-slate-100 rounded font-semibold">{hrs}</span>
-                    <span className="text-slate-400 font-bold">:</span>
+                    <span className="text-slate-400 font-semibold">:</span>
                     <span className="px-2 py-1.5 bg-slate-100 rounded font-semibold">{mins}</span>
-                    <span className="text-slate-400 font-bold">:</span>
+                    <span className="text-slate-400 font-semibold">:</span>
                     <span className="px-2 py-1.5 bg-slate-100 rounded font-semibold">{secs}</span>
                   </div>
 
@@ -1025,16 +1064,20 @@ export default function MyWorkspaceView({
                   </button>
                 </div>
 
-                {/* Reportees Card */}
+                {/* Reportees / Department Peers Card */}
                 <div className="bg-white rounded-md border border-slate-200 shadow-2xs p-4">
-                  <h4 className="text-xs font-semibold text-slate-800 mb-3">Team & Reportees</h4>
+                  <h4 className="text-xs font-semibold text-slate-800 mb-3">
+                    {canViewTeam ? 'Reportees' : 'Department Peers'}
+                  </h4>
                   <div className="space-y-3">
                     {reporteesList.length === 0 ? (
-                      <p className="text-xs text-slate-400">No team members found.</p>
+                      <p className="text-xs text-slate-400">
+                        {canViewTeam ? 'No direct reportees assigned.' : 'No peers in department.'}
+                      </p>
                     ) : (
                       reporteesList.slice(0, 4).map((rep) => (
                         <div key={rep.id} className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-lg bg-amber-100 text-amber-800 font-bold text-xs flex items-center justify-center flex-shrink-0">
+                          <div className="w-9 h-9 rounded-lg bg-amber-100 text-amber-800 font-semibold text-xs flex items-center justify-center flex-shrink-0">
                             {rep.name
                               .split(' ')
                               .map((n) => n[0])
@@ -1056,14 +1099,14 @@ export default function MyWorkspaceView({
 
               {/* RIGHT MAIN COLUMN: Contextual Tabs Card */}
               <div className="flex-1 w-full min-w-0">
-                {/* Inner Tab Strip (Activities | Feeds | Profile | Approvals | [Extra] | ...) */}
+                {/* Inner Tab Strip (Activities | Feeds | Profile | [Approvals] | [Extra] | ...) */}
                 <div className="bg-white rounded-md border border-slate-200 shadow-2xs px-5 h-[46px] flex items-center justify-between mb-3">
                   <div className="flex items-center space-x-6 h-full">
                     {[
                       { id: 'activities', label: 'Activities' },
                       { id: 'feeds', label: 'Feeds' },
                       { id: 'profile', label: 'Profile' },
-                      { id: 'approvals', label: 'Approvals' },
+                      ...(canViewTeam ? [{ id: 'approvals', label: 'Approvals' }] : []),
                       ...(pinnedExtraTab ? [pinnedExtraTab] : []),
                     ].map((tab) => {
                       const active = innerTab === tab.id;
@@ -1136,13 +1179,13 @@ export default function MyWorkspaceView({
                             <circle cx="26" cy="15" r="3.5" fill="#26a69a" />
                             <path d="M11 27c0-3.8 3.1-6.5 7-6.5s7 2.7 7 6.5" stroke="#42a5f5" strokeWidth="3.2" strokeLinecap="round" fill="none" />
                           </svg>
-                          <span className="text-[11px] font-bold text-slate-700 leading-tight">
+                          <span className="font-maiandra text-[12px] font-semibold text-slate-700 leading-tight">
                             Ndakala<br />People
                           </span>
                         </div>
                         <div>
                           <p className="text-xs font-semibold text-slate-800">
-                            Good Afternoon <span className="font-bold">{currentEmp.fullName}</span>
+                            Good Afternoon <span className="font-semibold">{currentEmp.fullName}</span>
                           </p>
                           <p className="text-xs text-slate-500 mt-0.5">Have a productive day!</p>
                         </div>
@@ -1204,7 +1247,7 @@ export default function MyWorkspaceView({
                           ].map((d) => (
                             <div key={d.date} className="border-r last:border-r-0 border-slate-200 pr-2">
                               <p className="text-slate-700 font-medium">
-                                {d.day} <span className="font-bold">{d.date}</span>
+                                {d.day} <span className="font-semibold">{d.date}</span>
                               </p>
                               <p className={`text-[11px] mt-0.5 ${d.color}`}>{d.status}</p>
                             </div>
@@ -1245,7 +1288,7 @@ export default function MyWorkspaceView({
                         }}
                         className="flex items-center gap-3 pb-3 border-b border-slate-100"
                       >
-                        <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600">
+                        <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-600">
                           {(currentEmp.fullName || 'N').slice(0, 2).toUpperCase()}
                         </div>
                         <select
@@ -1887,7 +1930,7 @@ export default function MyWorkspaceView({
                           })}
                         </div>
                       ) : innerTab === 'attendance' ? (
-                        <div className="space-y-3 text-xs">
+                        <div className="space-y-3 text-[13px]">
                           <div className="flex items-center justify-between">
                             <h4 className="font-semibold text-slate-800">Attendance Logs ({punches.length} recent entries)</h4>
                             <button
@@ -1978,7 +2021,7 @@ export default function MyWorkspaceView({
                     <div className="space-y-2">
                       {birthdayEmps.slice(0, 2).map((b, i) => (
                         <div key={b.id || i} className="p-3 rounded-md bg-slate-50/70 border border-slate-100 flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-lg bg-amber-100 text-amber-800 font-bold text-xs flex items-center justify-center">
+                          <div className="w-10 h-10 rounded-lg bg-amber-100 text-amber-800 font-semibold text-xs flex items-center justify-center">
                             {(b.fullName || 'NB').split(' ').map((n) => n[0]).join('').slice(0, 2)}
                           </div>
                           <div className="text-xs min-w-0">
@@ -2026,7 +2069,7 @@ export default function MyWorkspaceView({
                           key={nh.id}
                           className="p-2.5 rounded-md bg-slate-50/70 border border-slate-100 flex items-center gap-3"
                         >
-                          <div className="w-9 h-9 rounded-lg bg-blue-100 text-[#0088ff] font-bold text-xs flex items-center justify-center">
+                          <div className="w-9 h-9 rounded-lg bg-blue-100 text-[#0088ff] font-semibold text-xs flex items-center justify-center">
                             {nh.name
                               .split(' ')
                               .map((n) => n[0])
@@ -2065,7 +2108,7 @@ export default function MyWorkspaceView({
                       return (
                         <div key={e.id || i} className="flex items-center justify-between py-1 text-xs">
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-8 h-8 rounded-lg bg-slate-200 text-slate-700 font-bold text-[11px] flex items-center justify-center shrink-0">
+                            <div className="w-8 h-8 rounded-lg bg-slate-200 text-slate-700 font-semibold text-[11px] flex items-center justify-center shrink-0">
                               {fullName.split(' ').map((n) => n[0]).join('').slice(0, 2)}
                             </div>
                             <div className="min-w-0">
@@ -2234,7 +2277,7 @@ export default function MyWorkspaceView({
                     {feedsList.slice(0, 3).map((f) => (
                       <div key={f.id} className="p-2 rounded bg-slate-50 border border-slate-100">
                         <p className="font-medium text-slate-800 line-clamp-2">{f.content}</p>
-                        <p className="text-[10px] text-slate-400 mt-0.5">{f.author} • {f.type}</p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">{f.author} • {f.type}</p>
                       </div>
                     ))}
                   </div>
@@ -2569,16 +2612,16 @@ export default function MyWorkspaceView({
                         </p>
                         <div className="mt-3 grid grid-cols-3 gap-1.5 py-2.5 border-y border-slate-100 text-center">
                           <div>
-                            <p className="text-sm font-bold text-slate-900">{reporteesList.length}</p>
-                            <p className="text-[10px] text-slate-400">Members</p>
+                            <p className="text-sm font-semibold text-slate-900">{reporteesList.length}</p>
+                            <p className="text-[11px] text-slate-400">Members</p>
                           </div>
                           <div>
-                            <p className="text-sm font-bold text-amber-600">{pendingLeaveApprovals.length}</p>
-                            <p className="text-[10px] text-slate-400">Approvals</p>
+                            <p className="text-sm font-semibold text-amber-600">{pendingLeaveApprovals.length}</p>
+                            <p className="text-[11px] text-slate-400">Approvals</p>
                           </div>
                           <div>
-                            <p className="text-sm font-bold text-emerald-600">{leaveRequests.filter((r) => r.status === 'APPROVED').length}</p>
-                            <p className="text-[10px] text-slate-400">On Leave</p>
+                            <p className="text-sm font-semibold text-emerald-600">{leaveRequests.filter((r) => r.status === 'APPROVED').length}</p>
+                            <p className="text-[11px] text-slate-400">On Leave</p>
                           </div>
                         </div>
                         <button
@@ -2610,12 +2653,12 @@ export default function MyWorkspaceView({
                               return (
                                 <div key={r.id} className="flex items-center justify-between gap-2 text-xs">
                                   <div className="flex items-center gap-2.5 min-w-0">
-                                    <div className="w-7 h-7 rounded-md bg-blue-50 text-[#0088ff] font-bold text-[10px] flex items-center justify-center flex-shrink-0">
+                                    <div className="w-7 h-7 rounded-md bg-blue-50 text-[#0088ff] font-semibold text-[11px] flex items-center justify-center flex-shrink-0">
                                       {getEmpInitials(r.name)}
                                     </div>
                                     <div className="min-w-0">
                                       <p className="font-medium text-slate-800 truncate">{r.name}</p>
-                                      <p className="text-[10.5px] text-slate-400 truncate">{r.dept}</p>
+                                      <p className="text-[11px] text-slate-400 truncate">{r.dept}</p>
                                     </div>
                                   </div>
                                   <button
@@ -2637,7 +2680,7 @@ export default function MyWorkspaceView({
                     {/* Right Team Workspace Tabs */}
                     <div className="flex-1 min-w-0 space-y-4">
                       <div className="bg-white rounded-md border border-slate-200 shadow-2xs px-4 h-[44px] flex items-center justify-between">
-                        <div className="flex items-center space-x-6 h-full overflow-x-auto text-xs">
+                        <div className="flex items-center space-x-6 h-full overflow-x-auto text-[13px]">
                           {[
                             { id: 'wall', label: 'Team Wall' },
                             { id: 'approvals', label: `Team Approvals (${pendingLeaveApprovals.length})` },
@@ -2674,7 +2717,7 @@ export default function MyWorkspaceView({
                               }}
                               className="flex items-center gap-3 pb-3 border-b border-slate-100"
                             >
-                              <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600">
+                              <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-600">
                                 {getEmpInitials(getEmpName(currentEmp))}
                               </div>
                               <select
@@ -2715,7 +2758,7 @@ export default function MyWorkspaceView({
                             <div key={f.id} className="bg-white rounded-md border border-slate-200 p-4 text-xs">
                               <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-2.5">
-                                  <div className="w-8 h-8 rounded-full bg-blue-100 text-[#0088ff] font-bold flex items-center justify-center text-[11px]">
+                                  <div className="w-8 h-8 rounded-full bg-blue-100 text-[#0088ff] font-semibold flex items-center justify-center text-[11px]">
                                     {getEmpInitials(f.author)}
                                   </div>
                                   <div>
@@ -2723,7 +2766,7 @@ export default function MyWorkspaceView({
                                     <p className="text-[11px] text-slate-400">{f.time}</p>
                                   </div>
                                 </div>
-                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium">
+                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-medium">
                                   {f.type}
                                 </span>
                               </div>
@@ -2811,16 +2854,16 @@ export default function MyWorkspaceView({
                               {reporteesList.map((r) => (
                                 <div key={r.id} className="p-3 rounded-md border border-slate-200 bg-slate-50/50 flex items-center justify-between gap-3 text-xs">
                                   <div className="flex items-center gap-3 min-w-0">
-                                    <div className="w-9 h-9 rounded-lg bg-[#0088ff]/10 text-[#0088ff] font-bold flex items-center justify-center text-xs flex-shrink-0">
+                                    <div className="w-9 h-9 rounded-lg bg-[#0088ff]/10 text-[#0088ff] font-semibold flex items-center justify-center text-xs flex-shrink-0">
                                       {getEmpInitials(r.name)}
                                     </div>
                                     <div className="min-w-0">
                                       <p className="font-semibold text-slate-800 truncate">{r.code} - {r.name}</p>
                                       <p className="text-[11px] text-slate-500 truncate">{r.dept}</p>
-                                      <p className="text-[10.5px] text-slate-400 mt-0.5">{r.phone}</p>
+                                      <p className="text-[11px] text-slate-400 mt-0.5">{r.phone}</p>
                                     </div>
                                   </div>
-                                  <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold flex-shrink-0">
+                                  <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px] font-semibold flex-shrink-0">
                                     {r.status}
                                   </span>
                                 </div>
@@ -2831,7 +2874,7 @@ export default function MyWorkspaceView({
                       )}
 
                       {teamInnerTab === 'leavesummary' && (
-                        <div className="bg-white rounded-md border border-slate-200 p-5 space-y-4 text-xs">
+                        <div className="bg-white rounded-md border border-slate-200 p-5 space-y-4 text-[13px]">
                           <div className="flex items-center justify-between">
                             <div>
                               <h4 className="text-xs font-semibold text-slate-900">Team Leave &amp; Absence Activity</h4>
@@ -2887,7 +2930,7 @@ export default function MyWorkspaceView({
                                       </td>
                                       <td className="py-2 px-3 text-slate-700">{lr.workingDaysDeducted ?? lr.daysRequested ?? '-'}</td>
                                       <td className="py-2 px-3">
-                                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-medium">
+                                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-medium">
                                           {lr.status}
                                         </span>
                                       </td>
@@ -2962,7 +3005,7 @@ export default function MyWorkspaceView({
                                   <td className="py-2.5 px-3 text-slate-600">{r.dept}</td>
                                   <td className="py-2.5 px-3 text-slate-500">{r.phone}</td>
                                   <td className="py-2.5 px-3">
-                                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
+                                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px] font-semibold">
                                       {r.status}
                                     </span>
                                   </td>
@@ -3036,7 +3079,7 @@ export default function MyWorkspaceView({
                         <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-100">
                           <div>
                             <h4 className="text-xs font-semibold text-slate-900">{grp.name}</h4>
-                            <p className="text-[10.5px] text-slate-400">Code: {grp.code}</p>
+                            <p className="text-[11px] text-slate-400">Code: {grp.code}</p>
                           </div>
                           <span className="px-2 py-0.5 rounded bg-blue-50 text-[#0088ff] text-[11px] font-semibold">
                             {grp.members.length} Staff
@@ -3049,15 +3092,15 @@ export default function MyWorkspaceView({
                             {grp.members.map((m) => (
                               <div key={m.id} className="flex items-center justify-between text-xs">
                                 <div className="flex items-center gap-2.5 min-w-0">
-                                  <div className="w-7 h-7 rounded-md bg-slate-100 text-slate-700 font-bold text-[10px] flex items-center justify-center flex-shrink-0">
+                                  <div className="w-7 h-7 rounded-md bg-slate-100 text-slate-700 font-semibold text-[11px] flex items-center justify-center flex-shrink-0">
                                     {getEmpInitials(getEmpName(m))}
                                   </div>
                                   <div className="min-w-0">
                                     <p className="font-medium text-slate-800 truncate">{getEmpName(m)}</p>
-                                    <p className="text-[10.5px] text-slate-400 truncate">{getEmpTitle(m)} • {m.workEmail || m.email || '-'}</p>
+                                    <p className="text-[11px] text-slate-400 truncate">{getEmpTitle(m)} • {m.workEmail || m.email || '-'}</p>
                                   </div>
                                 </div>
-                                <span className="text-[10.5px] text-slate-500 flex-shrink-0">{m.phoneNumber || m.phone || '-'}</span>
+                                <span className="text-[11px] text-slate-500 flex-shrink-0">{m.phoneNumber || m.phone || '-'}</span>
                               </div>
                             ))}
                           </div>
@@ -3124,7 +3167,7 @@ export default function MyWorkspaceView({
                           </svg>
                         </div>
                         <div>
-                          <h2 className="text-base font-bold text-slate-900">{orgProfile.legalName}</h2>
+                          <h2 className="text-base font-semibold text-slate-900">{orgProfile.legalName}</h2>
                           <p className="text-xs text-slate-500 mt-0.5">
                             {orgProfile.address} • {orgProfile.email} • {orgProfile.phone}
                           </p>
@@ -3136,51 +3179,55 @@ export default function MyWorkspaceView({
                           </div>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab && setActiveTab('hardening', 'orgsettings')}
-                        className="px-3.5 py-2 border border-slate-300 hover:border-[#0088ff] text-slate-700 hover:text-[#0088ff] rounded text-xs font-medium inline-flex items-center gap-1.5 self-start md:self-center flex-shrink-0"
-                      >
-                        <Settings size={13} />
-                        <span>Organization Settings</span>
-                      </button>
+                      {isHRAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab && setActiveTab('hardening', 'orgsettings')}
+                          className="px-3.5 py-2 border border-slate-300 hover:border-[#0088ff] text-slate-700 hover:text-[#0088ff] rounded text-xs font-medium inline-flex items-center gap-1.5 self-start md:self-center flex-shrink-0"
+                        >
+                          <Settings size={13} />
+                          <span>Organization Settings</span>
+                        </button>
+                      )}
                     </div>
 
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
                       {/* Announcements Feed Composer + Stream */}
                       <div className="lg:col-span-8 space-y-3">
-                        <div className="bg-white rounded-md border border-slate-200 p-4">
-                          <h4 className="text-xs font-semibold text-slate-900 mb-2.5">Publish Organization Announcement</h4>
-                          <form
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              publishWorkspaceFeed('ANNOUNCEMENT', orgAnnouncementInput, () => setOrgAnnouncementInput(''));
-                            }}
-                            className="flex items-center gap-2.5"
-                          >
-                            <input
-                              type="text"
-                              value={orgAnnouncementInput}
-                              onChange={(e) => setOrgAnnouncementInput(e.target.value)}
-                              placeholder="Broadcast an official company-wide notice or policy reminder..."
-                              className="flex-1 px-3 py-2 border border-slate-200 rounded text-xs text-slate-700 focus:outline-none focus:border-[#0088ff]"
-                            />
-                            <button
-                              type="submit"
-                              disabled={!orgAnnouncementInput.trim()}
-                              className="px-3.5 py-2 bg-[#0088ff] hover:bg-[#0073d9] disabled:opacity-50 text-white text-xs font-medium rounded inline-flex items-center gap-1.5"
+                        {isHRAdmin && (
+                          <div className="bg-white rounded-md border border-slate-200 p-4">
+                            <h4 className="text-xs font-semibold text-slate-900 mb-2.5">Publish Organization Announcement</h4>
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                publishWorkspaceFeed('ANNOUNCEMENT', orgAnnouncementInput, () => setOrgAnnouncementInput(''));
+                              }}
+                              className="flex items-center gap-2.5"
                             >
-                              <Send size={12} />
-                              <span>Publish</span>
-                            </button>
-                          </form>
-                        </div>
+                              <input
+                                type="text"
+                                value={orgAnnouncementInput}
+                                onChange={(e) => setOrgAnnouncementInput(e.target.value)}
+                                placeholder="Broadcast an official company-wide notice or policy reminder..."
+                                className="flex-1 px-3 py-2 border border-slate-200 rounded text-xs text-slate-700 focus:outline-none focus:border-[#0088ff]"
+                              />
+                              <button
+                                type="submit"
+                                disabled={!orgAnnouncementInput.trim()}
+                                className="px-3.5 py-2 bg-[#0088ff] hover:bg-[#0073d9] disabled:opacity-50 text-white text-xs font-medium rounded inline-flex items-center gap-1.5"
+                              >
+                                <Send size={12} />
+                                <span>Publish</span>
+                              </button>
+                            </form>
+                          </div>
+                        )}
 
                         {feedsList.map((f) => (
                           <div key={f.id} className="bg-white rounded-md border border-slate-200 p-4 text-xs">
                             <div className="flex items-center justify-between">
                               <div className="flex items-center gap-2.5">
-                                <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-700 font-bold flex items-center justify-center text-[11px]">
+                                <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-700 font-semibold flex items-center justify-center text-[11px]">
                                   {getEmpInitials(f.author)}
                                 </div>
                                 <div>
@@ -3189,7 +3236,7 @@ export default function MyWorkspaceView({
                                 </div>
                               </div>
                               <span
-                                className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                                className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
                                   f.type === 'Announcement'
                                     ? 'bg-blue-50 text-[#0088ff]'
                                     : f.type === 'Kudos'
@@ -3249,7 +3296,7 @@ export default function MyWorkspaceView({
                                   <div className="flex items-center justify-between">
                                     <span className="font-medium text-slate-800">{loc.name}</span>
                                     {loc.isHeadOffice && (
-                                      <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">HQ</span>
+                                      <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px] font-semibold">HQ</span>
                                     )}
                                   </div>
                                   <p className="text-[11px] text-slate-500 mt-0.5">{loc.address || loc.timezone}</p>
@@ -3322,7 +3369,7 @@ export default function MyWorkspaceView({
                             <div key={emp.id} className="p-4 rounded-md border border-slate-200 hover:border-[#0088ff]/50 transition-colors bg-white text-xs space-y-2.5">
                               <div className="flex items-start justify-between gap-2">
                                 <div className="flex items-center gap-3 min-w-0">
-                                  <div className="w-10 h-10 rounded-lg bg-[#0088ff]/10 text-[#0088ff] font-bold flex items-center justify-center text-xs flex-shrink-0">
+                                  <div className="w-10 h-10 rounded-lg bg-[#0088ff]/10 text-[#0088ff] font-semibold flex items-center justify-center text-xs flex-shrink-0">
                                     {getEmpInitials(empName)}
                                   </div>
                                   <div className="min-w-0">
@@ -3344,7 +3391,7 @@ export default function MyWorkspaceView({
                                 <p className="truncate"><strong className="text-slate-700">Email:</strong> {emp.workEmail || emp.email || '-'}</p>
                                 <p className="flex items-center justify-between">
                                   <span><strong className="text-slate-700">ID:</strong> {emp.employeeNumber || 'NDK'}</span>
-                                  <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px] font-semibold">
                                     {emp.status || 'ACTIVE'}
                                   </span>
                                 </p>
@@ -3390,13 +3437,15 @@ export default function MyWorkspaceView({
                           Department Structure Tree
                         </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab && setActiveTab('hardening', 'orgsettings')}
-                        className="px-3 py-1.5 border border-slate-200 hover:border-[#0088ff] rounded text-slate-700 font-medium"
-                      >
-                        Manage Structure →
-                      </button>
+                      {isHRAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab && setActiveTab('hardening', 'orgsettings')}
+                          className="px-3 py-1.5 border border-slate-200 hover:border-[#0088ff] rounded text-slate-700 font-medium"
+                        >
+                          Manage Structure →
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -3414,7 +3463,7 @@ export default function MyWorkspaceView({
                           <div key={dName} className="bg-white rounded-md border border-slate-200 p-4 text-xs space-y-3">
                             <div className="flex items-start justify-between">
                               <div>
-                                <span className="px-2 py-0.5 rounded bg-blue-50 text-[#0088ff] font-mono text-[10px] font-bold">
+                                <span className="px-2 py-0.5 rounded bg-blue-50 text-[#0088ff] font-mono text-[11px] font-semibold">
                                   {deptMeta?.code || dName.slice(0, 4).toUpperCase()}
                                 </span>
                                 <h4 className="text-sm font-semibold text-slate-900 mt-1.5">{dName}</h4>
@@ -3431,7 +3480,7 @@ export default function MyWorkspaceView({
                                 <span className="text-[11px] text-slate-400">Open department structure node</span>
                               ) : (
                                 staff.slice(0, 5).map((m) => (
-                                  <span key={m.id} className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10.5px]">
+                                  <span key={m.id} className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px]">
                                     {getEmpName(m)}
                                   </span>
                                 ))
@@ -3467,14 +3516,14 @@ export default function MyWorkspaceView({
                               <div key={emp.id} className="p-2.5 rounded bg-slate-50 border border-slate-100 flex items-center justify-between gap-2">
                                 <div className="min-w-0">
                                   <p className="font-semibold text-slate-800 truncate">{name}</p>
-                                  <p className="text-[10.5px] text-slate-500 truncate">{getEmpDept(emp)}</p>
+                                  <p className="text-[11px] text-slate-500 truncate">{getEmpDept(emp)}</p>
                                 </div>
                                 <button
                                   type="button"
                                   onClick={() =>
                                     publishWorkspaceFeed('KUDOS', `Warm birthday wishes and appreciation to ${name}!`)
                                   }
-                                  className="px-2.5 py-1 bg-[#0088ff] hover:bg-[#0073d9] text-white rounded text-[10.5px] font-medium flex-shrink-0"
+                                  className="px-2.5 py-1 bg-[#0088ff] hover:bg-[#0073d9] text-white rounded text-[11px] font-medium flex-shrink-0"
                                 >
                                   Send Kudos
                                 </button>
@@ -3503,14 +3552,14 @@ export default function MyWorkspaceView({
                             <div key={emp.id} className="p-2.5 rounded bg-slate-50 border border-slate-100 flex items-center justify-between gap-2">
                               <div className="min-w-0">
                                 <p className="font-semibold text-slate-800 truncate">{name}</p>
-                                <p className="text-[10.5px] text-slate-500 truncate">Joined: {joined}</p>
+                                <p className="text-[11px] text-slate-500 truncate">Joined: {joined}</p>
                               </div>
                               <button
                                 type="button"
                                 onClick={() =>
                                   publishWorkspaceFeed('KUDOS', `Celebrating ${name}'s dedication since ${joined}!`)
                                 }
-                                className="px-2.5 py-1 border border-[#0088ff] text-[#0088ff] hover:bg-blue-50 rounded text-[10.5px] font-medium flex-shrink-0"
+                                className="px-2.5 py-1 border border-[#0088ff] text-[#0088ff] hover:bg-blue-50 rounded text-[11px] font-medium flex-shrink-0"
                               >
                                 Celebrate
                               </button>
@@ -3540,14 +3589,14 @@ export default function MyWorkspaceView({
                               <div key={emp.id} className="p-2.5 rounded bg-slate-50 border border-slate-100 flex items-center justify-between gap-2">
                                 <div className="min-w-0">
                                   <p className="font-semibold text-slate-800 truncate">{name}</p>
-                                  <p className="text-[10.5px] text-slate-500 truncate">{getEmpTitle(emp)} • {getEmpDept(emp)}</p>
+                                  <p className="text-[11px] text-slate-500 truncate">{getEmpTitle(emp)} • {getEmpDept(emp)}</p>
                                 </div>
                                 <button
                                   type="button"
                                   onClick={() =>
                                     publishWorkspaceFeed('KUDOS', `Welcome to Ndakala Advisory, ${name}! Wishing you every success.`)
                                   }
-                                  className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10.5px] font-medium flex-shrink-0"
+                                  className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] font-medium flex-shrink-0"
                                 >
                                   Welcome
                                 </button>
@@ -3683,21 +3732,23 @@ export default function MyWorkspaceView({
               >
                 My Widgets
               </button>
-              <button
-                type="button"
-                onClick={() => setWidgetTab('org')}
-                className={`py-2.5 font-medium border-b-2 ${
-                  widgetTab === 'org'
-                    ? 'border-[#0088ff] text-slate-900 font-semibold'
-                    : 'border-transparent text-slate-500'
-                }`}
-              >
-                Org Widgets
-              </button>
+              {isHRAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setWidgetTab('org')}
+                  className={`py-2.5 font-medium border-b-2 ${
+                    widgetTab === 'org'
+                      ? 'border-[#0088ff] text-slate-900 font-semibold'
+                      : 'border-transparent text-slate-500'
+                  }`}
+                >
+                  Org Widgets
+                </button>
+              )}
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
-              {widgetTab === 'org' && (
+              {isHRAdmin && widgetTab === 'org' && (
                 <div className="p-3 rounded-md bg-slate-50 border border-slate-200 flex items-center justify-between mb-3">
                   <span className="text-xs text-slate-700 leading-snug pr-2">
                     Mandate org widgets across the organization
@@ -3760,13 +3811,13 @@ export default function MyWorkspaceView({
             </div>
 
             <form onSubmit={handleSaveDelegation} className="flex-1 flex flex-col overflow-hidden">
-              <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
+              <div className="flex-1 overflow-y-auto p-6 space-y-5 text-[13px]">
                 <div>
                   <label className="block text-slate-600 font-medium mb-2">
                     Delegator <span className="text-rose-500">*</span>
                   </label>
                   <div className="flex items-center gap-2.5">
-                    <div className="w-7 h-7 rounded-full bg-slate-200 flex items-center justify-center font-bold text-slate-600">
+                    <div className="w-7 h-7 rounded-full bg-slate-200 flex items-center justify-center font-semibold text-slate-600">
                       EO
                     </div>
                     <span className="text-slate-800 font-medium">{currentEmp.fullName}</span>

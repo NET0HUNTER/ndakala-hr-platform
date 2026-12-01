@@ -24,12 +24,12 @@ import ReportsCataloguePanel from './ReportsCataloguePanel';
 const REPORT_DOMAINS = [
   { id: 'catalogue', label: '50-Report Catalogue', icon: FileText },
   { id: 'summary', label: 'Executive Summary', icon: Activity },
-  { id: 'timetracker', label: 'Timesheet & Profitability', icon: Clock },
+  { id: 'timetracker', label: 'Timesheets & Profit', icon: Clock },
   { id: 'workforce', label: 'Workforce & Career', icon: Users },
-  { id: 'leave', label: 'Leave & Absences', icon: Umbrella },
-  { id: 'payroll', label: 'Payroll & Statutory KES', icon: DollarSign },
+  { id: 'leave', label: 'Leave & Absence', icon: Umbrella },
+  { id: 'payroll', label: 'Payroll & Statutory', icon: DollarSign },
   { id: 'performance', label: 'Performance & PIPs', icon: Trophy },
-  { id: 'governance', label: 'Governance, Privacy & Audit', icon: ShieldCheck },
+  { id: 'governance', label: 'Governance & Audit', icon: ShieldCheck },
 ];
 
 export default function ReportsView({
@@ -161,7 +161,7 @@ export default function ReportsView({
         </div>
 
         <div className="flex-1 overflow-y-auto p-6">
-          <div className="bg-white rounded-md border border-slate-200 p-6 max-w-4xl space-y-6 text-xs">
+          <div className="bg-white rounded-md border border-slate-200 p-6 max-w-4xl space-y-6 text-[13px]">
             <div className="p-4 rounded-md bg-[#f5f8ff] border border-blue-100 flex items-start justify-between gap-4">
               <div className="flex items-start gap-3">
                 <button
@@ -234,7 +234,7 @@ export default function ReportsView({
   return (
     <div className="flex flex-col h-full bg-[#edf1f7] overflow-hidden">
       {/* Top Sub-Navigation Domain Tabs */}
-      <div className="bg-white border-b border-slate-200 px-5 flex items-center space-x-5 overflow-x-auto flex-shrink-0">
+      <div className="bg-white border-b border-slate-200 px-4 flex items-center gap-3.5 overflow-x-auto flex-shrink-0">
         {REPORT_DOMAINS.map((dom) => {
           const Icon = dom.icon;
           const active = activeDomain === dom.id;
@@ -249,7 +249,7 @@ export default function ReportsView({
                   setActiveDomain(dom.id);
                 }
               }}
-              className={`relative h-[42px] flex items-center gap-2 text-xs font-medium whitespace-nowrap transition-colors ${
+              className={`relative h-[42px] px-1 flex items-center gap-1.5 text-xs font-medium whitespace-nowrap flex-shrink-0 transition-colors ${
                 active ? 'text-[#0088ff] font-semibold' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
@@ -295,7 +295,7 @@ export default function ReportsView({
               className="px-2 py-1 border border-slate-200 rounded text-xs"
             />
           </div>
-          <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded font-medium uppercase text-[10px]">
+          <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded font-medium uppercase text-[11px]">
             Scope: {scope}
           </span>
         </div>
@@ -329,7 +329,7 @@ export default function ReportsView({
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
+      <div className="flex-1 overflow-y-auto p-5 space-y-5 text-[13px]">
         {loading && (
           <div className="bg-white rounded-md border border-slate-200 p-8 text-center text-slate-500">
             Generating live report from database...
@@ -354,21 +354,21 @@ export default function ReportsView({
             <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4">
               <div className="bg-white p-4 rounded-md border border-slate-200">
                 <p className="text-slate-500 font-medium">Total Workforce</p>
-                <p className="text-2xl font-bold text-slate-900 mt-1">{summaryData.workforce?.totalEmployees ?? 0}</p>
+                <p className="text-2xl font-semibold text-slate-900 mt-1">{summaryData.workforce?.totalEmployees ?? 0}</p>
                 <p className="text-[11px] text-emerald-600 mt-1">
                   {summaryData.workforce?.activeEmployees ?? 0} Active • {summaryData.workforce?.probationEmployees ?? 0} Probation
                 </p>
               </div>
               <div className="bg-white p-4 rounded-md border border-slate-200">
                 <p className="text-slate-500 font-medium">Timesheet Billability</p>
-                <p className="text-2xl font-bold text-[#0088ff] mt-1">{summaryData.timetracker?.billabilityPct ?? 0}%</p>
+                <p className="text-2xl font-semibold text-[#0088ff] mt-1">{summaryData.timetracker?.billabilityPct ?? 0}%</p>
                 <p className="text-[11px] text-slate-500 mt-1">
                   {summaryData.timetracker?.billableHours ?? 0} / {summaryData.timetracker?.totalLoggedHours ?? 0} Hrs
                 </p>
               </div>
               <div className="bg-white p-4 rounded-md border border-slate-200">
                 <p className="text-slate-500 font-medium">Billable Revenue (KES)</p>
-                <p className="text-2xl font-bold text-emerald-700 mt-1">
+                <p className="text-2xl font-semibold text-emerald-700 mt-1">
                   KES {Number(summaryData.timetracker?.billableRevenueKes ?? 0).toLocaleString()}
                 </p>
                 <p className="text-[11px] text-amber-600 mt-1">
@@ -377,31 +377,31 @@ export default function ReportsView({
               </div>
               <div className="bg-white p-4 rounded-md border border-slate-200">
                 <p className="text-slate-500 font-medium">Pending Leave & Absences</p>
-                <p className="text-2xl font-bold text-slate-900 mt-1">{summaryData.leaveAndAbsence?.leavePending ?? 0}</p>
+                <p className="text-2xl font-semibold text-slate-900 mt-1">{summaryData.leaveAndAbsence?.leavePending ?? 0}</p>
                 <p className="text-[11px] text-slate-500 mt-1">
                   {summaryData.leaveAndAbsence?.absencesCount ?? 0} recorded absences
                 </p>
               </div>
               <div className="bg-white p-4 rounded-md border border-slate-200">
                 <p className="text-slate-500 font-medium">Statutory Payroll Runs</p>
-                <p className="text-2xl font-bold text-slate-900 mt-1">{summaryData.payroll?.totalRuns ?? 0}</p>
+                <p className="text-2xl font-semibold text-slate-900 mt-1">{summaryData.payroll?.totalRuns ?? 0}</p>
                 <p className="text-[11px] text-slate-500 mt-1">
                   Latest Gross: {summaryData.payroll?.latestGrossPayKes !== null ? `KES ${Number(summaryData.payroll?.latestGrossPayKes).toLocaleString()}` : 'Restricted'}
                 </p>
               </div>
               <div className="bg-white p-4 rounded-md border border-slate-200">
                 <p className="text-slate-500 font-medium">Appraisals & Active PIPs</p>
-                <p className="text-2xl font-bold text-slate-900 mt-1">{summaryData.performance?.appraisalsCount ?? 0}</p>
+                <p className="text-2xl font-semibold text-slate-900 mt-1">{summaryData.performance?.appraisalsCount ?? 0}</p>
                 <p className="text-[11px] text-rose-600 mt-1">{summaryData.performance?.activePipsCount ?? 0} active PIPs</p>
               </div>
               <div className="bg-white p-4 rounded-md border border-slate-200">
                 <p className="text-slate-500 font-medium">Governance & Policy Acks</p>
-                <p className="text-2xl font-bold text-slate-900 mt-1">{summaryData.governanceAndPrivacy?.pendingPolicyAcknowledgements ?? 0}</p>
+                <p className="text-2xl font-semibold text-slate-900 mt-1">{summaryData.governanceAndPrivacy?.pendingPolicyAcknowledgements ?? 0}</p>
                 <p className="text-[11px] text-slate-500 mt-1">Pending policy acknowledgements</p>
               </div>
               <div className="bg-white p-4 rounded-md border border-slate-200">
                 <p className="text-slate-500 font-medium">DPA 2019 Privacy & ER</p>
-                <p className="text-2xl font-bold text-slate-900 mt-1">{summaryData.governanceAndPrivacy?.pendingDsrs ?? 0} DSRs</p>
+                <p className="text-2xl font-semibold text-slate-900 mt-1">{summaryData.governanceAndPrivacy?.pendingDsrs ?? 0} DSRs</p>
                 <p className="text-[11px] text-amber-700 mt-1">
                   {summaryData.governanceAndPrivacy?.activeLegalHolds ?? 0} Legal Holds • {summaryData.governanceAndPrivacy?.openErCases ?? 0} ER Cases
                 </p>
@@ -416,20 +416,20 @@ export default function ReportsView({
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
               <div className="bg-white p-4 rounded-md border border-slate-200">
                 <p className="text-slate-400">Logged / Billable</p>
-                <p className="text-lg font-bold text-slate-900 mt-1">
+                <p className="text-lg font-semibold text-slate-900 mt-1">
                   {domainData.executive?.kpis?.totalLoggedHours} / {domainData.executive?.kpis?.billableHours} hrs
                 </p>
                 <p className="text-[11px] text-[#0088ff]">{domainData.executive?.kpis?.billabilityPct}% Billability</p>
               </div>
               <div className="bg-white p-4 rounded-md border border-slate-200">
                 <p className="text-slate-400">Billable Revenue</p>
-                <p className="text-lg font-bold text-emerald-700 mt-1">
+                <p className="text-lg font-semibold text-emerald-700 mt-1">
                   KES {Number(domainData.executive?.kpis?.billableRevenueKes ?? 0).toLocaleString()}
                 </p>
               </div>
               <div className="bg-white p-4 rounded-md border border-slate-200">
                 <p className="text-slate-400">Burdened Labor Cost</p>
-                <p className="text-lg font-bold text-slate-800 mt-1">
+                <p className="text-lg font-semibold text-slate-800 mt-1">
                   {domainData.executive?.kpis?.totalLaborCostKes !== null
                     ? `KES ${Number(domainData.executive?.kpis?.totalLaborCostKes).toLocaleString()}`
                     : 'Masked (RBAC)'}
@@ -437,13 +437,13 @@ export default function ReportsView({
               </div>
               <div className="bg-white p-4 rounded-md border border-slate-200">
                 <p className="text-slate-400">Non-Billable Leakage</p>
-                <p className="text-lg font-bold text-rose-600 mt-1">
+                <p className="text-lg font-semibold text-rose-600 mt-1">
                   KES {Number(domainData.executive?.kpis?.nonBillableLeakageKes ?? 0).toLocaleString()}
                 </p>
               </div>
               <div className="bg-white p-4 rounded-md border border-slate-200">
                 <p className="text-slate-400">Gross Margin %</p>
-                <p className="text-lg font-bold text-indigo-700 mt-1">
+                <p className="text-lg font-semibold text-indigo-700 mt-1">
                   {domainData.executive?.kpis?.grossProfitMarginPct !== null
                     ? `${domainData.executive?.kpis?.grossProfitMarginPct}%`
                     : 'Masked'}
@@ -495,7 +495,7 @@ export default function ReportsView({
                           KES {Number(p.metrics?.billableRevenueKes || 0).toLocaleString()}
                         </td>
                         <td className="py-2.5 px-4">
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeCls}`}>
+                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${badgeCls}`}>
                             {p.metrics?.health?.label}
                           </span>
                         </td>
@@ -528,7 +528,7 @@ export default function ReportsView({
                   {(domainData.utilization?.employees || []).map((e) => (
                     <tr key={e.employeeId} className="hover:bg-slate-50">
                       <td className="py-2.5 px-4 font-medium text-slate-800">
-                        {e.fullName} <span className="text-[10px] text-slate-400">({e.employeeNumber})</span>
+                        {e.fullName} <span className="text-[11px] text-slate-400">({e.employeeNumber})</span>
                       </td>
                       <td className="py-2.5 px-4">{e.expectedHours}</td>
                       <td className="py-2.5 px-4 font-semibold">{e.loggedHours}</td>
@@ -568,13 +568,13 @@ export default function ReportsView({
                   <tr key={r.id} className="hover:bg-slate-50">
                     <td className="py-2.5 px-4 font-mono">{r.employeeNumber}</td>
                     <td className="py-2.5 px-4 font-medium text-slate-900">
-                      {r.fullName} <span className="block text-[10px] text-slate-400">{r.workEmail}</span>
+                      {r.fullName} <span className="block text-[11px] text-slate-400">{r.workEmail}</span>
                     </td>
                     <td className="py-2.5 px-4">{r.department}</td>
                     <td className="py-2.5 px-4">{r.position} ({r.grade})</td>
                     <td className="py-2.5 px-4">{r.location}</td>
                     <td className="py-2.5 px-4">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-[#0088ff]">{r.status}</span>
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-[#0088ff]">{r.status}</span>
                     </td>
                   </tr>
                 ))}
@@ -610,7 +610,7 @@ export default function ReportsView({
                     <td className="py-2.5 px-4">{b.accruedDays}</td>
                     <td className="py-2.5 px-4">{b.takenDays}</td>
                     <td className="py-2.5 px-4">{b.pendingReservedDays}</td>
-                    <td className="py-2.5 px-4 font-bold text-emerald-700">{b.closingBalanceDays} days</td>
+                    <td className="py-2.5 px-4 font-semibold text-emerald-700">{b.closingBalanceDays} days</td>
                   </tr>
                 ))}
               </tbody>
@@ -644,12 +644,12 @@ export default function ReportsView({
                     {(domainData.runs || []).map((r) => (
                       <tr key={r.id} className="hover:bg-slate-50">
                         <td className="py-2.5 px-4 font-medium text-slate-900">{r.periodName} (#{r.runNumber})</td>
-                        <td className="py-2.5 px-4"><span className="px-2 py-0.5 rounded bg-blue-50 text-[#0088ff] font-semibold text-[10px]">{r.status}</span></td>
+                        <td className="py-2.5 px-4"><span className="px-2 py-0.5 rounded bg-blue-50 text-[#0088ff] font-semibold text-[11px]">{r.status}</span></td>
                         <td className="py-2.5 px-4">{r.totalEmployeesCount}</td>
                         <td className="py-2.5 px-4">{Number(r.totalGrossPay).toLocaleString()}</td>
                         <td className="py-2.5 px-4 text-rose-600">{Number(r.totalPAYE).toLocaleString()}</td>
                         <td className="py-2.5 px-4">{Number(r.totalNSSFEmployee + r.totalSHIF + r.totalHousingLevyEmployee).toLocaleString()}</td>
-                        <td className="py-2.5 px-4 font-bold text-emerald-700">KES {Number(r.totalNetPay).toLocaleString()}</td>
+                        <td className="py-2.5 px-4 font-semibold text-emerald-700">KES {Number(r.totalNetPay).toLocaleString()}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -676,7 +676,7 @@ export default function ReportsView({
                         <td className="py-2 px-4 font-medium">{s.employeeName}</td>
                         <td className="py-2 px-4">{s.period?.name}</td>
                         <td className="py-2 px-4">{Number(s.grossPay).toLocaleString()}</td>
-                        <td className="py-2 px-4 font-bold text-emerald-700">KES {Number(s.netPay).toLocaleString()}</td>
+                        <td className="py-2 px-4 font-semibold text-emerald-700">KES {Number(s.netPay).toLocaleString()}</td>
                         <td className="py-2 px-4 text-right">
                           <button
                             type="button"
@@ -718,7 +718,7 @@ export default function ReportsView({
                     <td className="py-2.5 px-4">{a.cycleTitle}</td>
                     <td className="py-2.5 px-4 font-medium">{a.employeeName}</td>
                     <td className="py-2.5 px-4">{a.managerName}</td>
-                    <td className="py-2.5 px-4"><span className="px-2 py-0.5 rounded bg-blue-50 text-[#0088ff] text-[10px] font-bold">{a.status}</span></td>
+                    <td className="py-2.5 px-4"><span className="px-2 py-0.5 rounded bg-blue-50 text-[#0088ff] text-[11px] font-semibold">{a.status}</span></td>
                     <td className="py-2.5 px-4 font-semibold">{a.moderatedRatingCode ?? a.managerRatingCode ?? '-'}</td>
                   </tr>
                 ))}

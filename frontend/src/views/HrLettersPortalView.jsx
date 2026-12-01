@@ -147,7 +147,7 @@ export default function HrLettersPortalView({
       onShowToast?.(
         saveAsDraft
           ? `${activeTabMeta.label} draft saved.`
-          : `${activeTabMeta.label} request submitted cleanly.`
+          : `${activeTabMeta.label} request submitted.`
       );
       setModalOpen(false);
       await loadLetters();
@@ -169,7 +169,7 @@ export default function HrLettersPortalView({
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#edf1f7] overflow-hidden text-xs">
+    <div className="flex flex-col h-full bg-[#edf1f7] overflow-hidden text-[13px]">
       {/* Sub-tab Switcher Bar */}
       <div className="h-[44px] bg-white border-b border-slate-200 px-5 flex items-center justify-between flex-shrink-0">
         <div className="flex items-center space-x-6 h-full">
@@ -207,7 +207,7 @@ export default function HrLettersPortalView({
         {/* Banner + Filter Bar */}
         <div className="bg-white rounded-md border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-bold text-slate-800">{activeTabMeta.label} Portal</h3>
+            <h3 className="text-sm font-semibold text-slate-800">{activeTabMeta.label} Portal</h3>
             <p className="text-[11px] text-slate-500 mt-0.5">{activeTabMeta.subtitle}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -271,23 +271,23 @@ export default function HrLettersPortalView({
                   <tr key={item.id} className="hover:bg-slate-50/50">
                     <td className="py-3 px-4">
                       <div className="font-semibold text-slate-800">{item.employeeName || 'Staff Member'}</div>
-                      <div className="text-[10px] font-mono text-slate-400">{item.employeeNumber}</div>
+                      <div className="text-[11px] font-mono text-slate-400">{item.employeeNumber}</div>
                     </td>
                     <td className="py-3 px-3">
-                      <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-semibold">
+                      <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[11px] font-semibold">
                         {(item.letterType || 'ADDRESS_PROOF').replace('_', ' ')}
                       </span>
                     </td>
                     <td className="py-3 px-3 font-medium text-slate-700">
                       {item.reason}
-                      {item.otherReason && <div className="text-[10px] text-slate-500">{item.otherReason}</div>}
+                      {item.otherReason && <div className="text-[11px] text-slate-500">{item.otherReason}</div>}
                     </td>
                     <td className="py-3 px-3 text-slate-600 max-w-xs truncate">
                       {item.addressDetails || '—'}
                     </td>
                     <td className="py-3 px-3 text-center">
                       <span
-                        className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${
+                        className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${
                           STATUS_BADGE[item.status] || STATUS_BADGE.DRAFT
                         }`}
                       >
@@ -342,14 +342,14 @@ export default function HrLettersPortalView({
             <div className="bg-[#191f3a] text-white px-5 py-3.5 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <FileText size={16} className="text-[#0088ff]" />
-                <h3 className="text-xs font-bold">Request {activeTabMeta.label}</h3>
+                <h3 className="text-xs font-semibold">Request {activeTabMeta.label}</h3>
               </div>
               <button type="button" onClick={() => setModalOpen(false)} className="text-slate-400 hover:text-white">
                 <X size={16} />
               </button>
             </div>
 
-            <div className="p-5 space-y-3.5 text-xs">
+            <div className="p-5 space-y-3.5 text-[13px]">
               {canApprove && employees.length > 0 && (
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Employee</label>
@@ -457,10 +457,10 @@ export default function HrLettersPortalView({
           <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-4xl h-[85vh] flex flex-col overflow-hidden">
             <div className="bg-[#191f3a] text-white px-5 py-3 flex items-center justify-between flex-shrink-0">
               <div>
-                <h3 className="text-xs font-bold">
+                <h3 className="text-xs font-semibold">
                   {(pdfPreviewItem.letterType || 'ADDRESS_PROOF').replace('_', ' ')} — {pdfPreviewItem.employeeName}
                 </h3>
-                <p className="text-[10px] text-slate-300">
+                <p className="text-[11px] text-slate-300">
                   Compiled Official A4 PDF • Status: {pdfPreviewItem.status}
                 </p>
               </div>

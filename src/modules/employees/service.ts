@@ -9,6 +9,7 @@ import { hashIdentifier } from './masking.js';
 import { nextEmployeeNumber } from './numbering.js';
 import { publishLifecycleEvent } from './events.js';
 import { addDays, addMonths, parseJson } from './util.js';
+import { ensureEmployeeFolderTree } from '../documents/folderBlueprint.js';
 
 // ---------------------------------------------------------------------------
 // Organisation reference validation
@@ -357,6 +358,18 @@ export async function createEmployee(prisma: PrismaClient, auth: AuthContext, in
 
     return { employee, ictRequestId: ict.id, tasksCreated, probationRecordId };
   }, { timeout: 20000 });
+
+  // Auto-provision standardized per-employee document folders (non-blocking)
+  await ensureEmployeeFolderTree(
+    prisma,
+    {
+      id: result.employee.id,
+      employeeNumber: result.employee.employeeNumber,
+      firstName: result.employee.firstName,
+      lastName: result.employee.lastName,
+    },
+    auth.userId,
+  ).catch(() => {});
 
   const warnings: string[] = [];
   if (!template) warnings.push('No ACTIVE onboarding template matched this employee; no checklist tasks were generated. HR must activate a template or add tasks manually.');

@@ -11,7 +11,7 @@ export default function Toast({ toast, onClose }) {
   return (
     <div className="fixed top-3 left-1/2 -translate-x-1/2 z-50 animate-fadeIn">
       <div
-        className={`flex items-center shadow-lg rounded-md overflow-hidden border text-xs font-medium min-w-[260px] max-w-md ${
+        className={`flex items-center shadow-lg rounded-md overflow-hidden border text-[13px] leading-[1.4] font-medium min-w-[260px] max-w-md ${
           isError
             ? 'bg-rose-50 border-rose-300 text-rose-900'
             : isWarning

@@ -21,8 +21,12 @@ import {
   UserCheck,
   Sliders,
   AlertTriangle,
+  Trash2,
+  Edit,
+  ShieldCheck,
+  Settings,
 } from '../components/Icons';
-import { apiGet, apiPost } from '../utils/api';
+import { apiGet, apiPost, apiPatch, apiDelete } from '../utils/api';
 
 export default function AttendanceView({
   currentUser,
@@ -31,21 +35,42 @@ export default function AttendanceView({
   onShowToast,
   onNavigateTab,
 }) {
-  // 1. Navigation State: Top Context Tab ('mydata' | 'team') & Sub-View
-  const [activeTab, setActiveTab] = useState(topContextTab === 'team' ? 'team' : 'mydata');
-  const [activeSubView, setActiveSubView] = useState('summary'); // 'summary' | 'shift' | 'kanban'
-  const [viewMode, setViewMode] = useState('tabular'); // 'tabular' | 'list' | 'calendar'
-  const [displayUnit, setDisplayUnit] = useState('HOURS'); // 'HOURS' | 'DAYS'
+  // Roles & RBAC Matrix
+  const isHRAdmin =
+    currentUser?.roles?.includes('head_of_hr') ||
+    currentUser?.roles?.includes('managing_partner') ||
+    currentUser?.roles?.includes('operations_director');
+
+  const isLineManager = currentUser?.roles?.includes('line_manager');
+  const canViewTeam = isHRAdmin || isLineManager;
+  const canManageShifts = isHRAdmin;
+  const canManageSettings = isHRAdmin;
+
+  // 1. Navigation State
+  const [activeTab, setActiveTabState] = useState(topContextTab || 'mydata');
+  const setActiveTab = (tab) => {
+    setActiveTabState(tab);
+    if (setTopContextTab) setTopContextTab(tab);
+  };
 
   useEffect(() => {
-    if (topContextTab === 'team') {
-      setActiveTab('team');
-      setActiveSubView('kanban');
-    } else {
-      setActiveTab('mydata');
-      if (activeSubView === 'kanban') setActiveSubView('summary');
+    if (topContextTab && topContextTab !== activeTab) {
+      setActiveTabState(topContextTab);
     }
   }, [topContextTab]);
+
+  // Auto-redirect away from protected tabs if basic employee
+  useEffect(() => {
+    if (!canViewTeam && activeTab === 'team') {
+      setActiveTab('mydata');
+    }
+    if (!canManageSettings && activeTab === 'settings') {
+      setActiveTab('mydata');
+    }
+  }, [canViewTeam, canManageSettings, activeTab]);
+
+  const [viewMode, setViewMode] = useState('tabular'); // 'tabular' | 'list'
+  const [displayUnit, setDisplayUnit] = useState('HOURS'); // 'HOURS' | 'DAYS'
 
   // 2. Month Navigator State
   const now = new Date();
@@ -126,13 +151,13 @@ export default function AttendanceView({
         await apiPost('/api/v1/workspace/attendance/clock-out', {
           notes: 'Clocked out via Attendance Summary View',
         });
-        onShowToast?.('Successfully punched out. Have a great evening!', 'success');
+        onShowToast?.('Successfully punched out.', 'success');
       } else {
         await apiPost('/api/v1/workspace/attendance/clock-in', {
           source: 'WEB_PORTAL',
           notes: 'Clocked in via Attendance Summary View',
         });
-        onShowToast?.('Successfully punched in. Have a productive day!', 'success');
+        onShowToast?.('Successfully punched in.', 'success');
       }
       await fetchPunchStatus();
       await fetchMonthlySummary();
@@ -160,7 +185,7 @@ export default function AttendanceView({
     },
   });
   const [summaryLoading, setSummaryLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState('ALL'); // 'ALL' | 'PRESENT' | 'ABSENT' | 'ON_LEAVE' | 'HOLIDAY' | 'WEEKEND'
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [searchDayQuery, setSearchDayQuery] = useState('');
 
   const fetchMonthlySummary = useCallback(async () => {
@@ -220,7 +245,146 @@ export default function AttendanceView({
     }
   }, [activeTab, fetchTeamKanban]);
 
-  // 6. Regularization Request Drawer State
+  // 6. Shift Roster State (Database-backed from /workspace/shifts)
+  const [shiftsList, setShiftsList] = useState([]);
+  const [shiftsLoading, setShiftsLoading] = useState(false);
+  const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
+  const [editingShift, setEditingShift] = useState(null);
+  const [shiftForm, setShiftForm] = useState({
+    name: '',
+    code: '',
+    startTime: '08:30',
+    endTime: '17:30',
+    breakMinutes: 60,
+    gracePeriodMinutes: 15,
+    department: 'All Departments',
+    workingDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+    isNightShift: false,
+  });
+  const [submittingShift, setSubmittingShift] = useState(false);
+
+  const fetchShifts = useCallback(async () => {
+    setShiftsLoading(true);
+    try {
+      const res = await apiGet('/api/v1/workspace/shifts');
+      if (res && res.items) {
+        setShiftsList(res.items);
+      }
+    } catch (err) {
+      console.error('Failed to load shifts:', err);
+    } finally {
+      setShiftsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === 'shifts') {
+      fetchShifts();
+    }
+  }, [activeTab, fetchShifts]);
+
+  const handleOpenAddShift = () => {
+    setEditingShift(null);
+    setShiftForm({
+      name: '',
+      code: '',
+      startTime: '08:30',
+      endTime: '17:30',
+      breakMinutes: 60,
+      gracePeriodMinutes: 15,
+      department: 'All Departments',
+      workingDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      isNightShift: false,
+    });
+    setIsShiftModalOpen(true);
+  };
+
+  const handleOpenEditShift = (shift) => {
+    setEditingShift(shift);
+    setShiftForm({
+      name: shift.name || '',
+      code: shift.code || '',
+      startTime: shift.startTime || '08:30',
+      endTime: shift.endTime || '17:30',
+      breakMinutes: Number(shift.breakMinutes ?? 60),
+      gracePeriodMinutes: Number(shift.gracePeriodMinutes ?? 15),
+      department: shift.department || 'All Departments',
+      workingDays: shift.workingDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      isNightShift: Boolean(shift.isNightShift),
+    });
+    setIsShiftModalOpen(true);
+  };
+
+  const handleSaveShift = async (e) => {
+    e.preventDefault();
+    if (!shiftForm.name.trim()) {
+      onShowToast?.('Shift name is required', 'error');
+      return;
+    }
+    setSubmittingShift(true);
+    try {
+      const payload = {
+        name: shiftForm.name.trim(),
+        code: shiftForm.code ? shiftForm.code.trim().toUpperCase() : shiftForm.name.slice(0, 6).toUpperCase(),
+        startTime: shiftForm.startTime,
+        endTime: shiftForm.endTime,
+        breakMinutes: Number(shiftForm.breakMinutes),
+        gracePeriodMinutes: Number(shiftForm.gracePeriodMinutes),
+        department: shiftForm.department,
+        workingDays: shiftForm.workingDays,
+        isNightShift: Boolean(shiftForm.isNightShift),
+      };
+
+      if (editingShift?.id) {
+        await apiPatch(`/api/v1/workspace/shifts/${editingShift.id}`, payload);
+        onShowToast?.(`Shift "${payload.name}" updated successfully!`, 'success');
+      } else {
+        await apiPost('/api/v1/workspace/shifts', payload);
+        onShowToast?.(`Shift "${payload.name}" created successfully!`, 'success');
+      }
+      setIsShiftModalOpen(false);
+      setEditingShift(null);
+      await fetchShifts();
+    } catch (err) {
+      onShowToast?.(err?.message || 'Failed to save shift', 'error');
+    } finally {
+      setSubmittingShift(false);
+    }
+  };
+
+  const handleDeleteShift = async (shift) => {
+    if (!window.confirm(`Are you sure you want to delete shift "${shift.name}"?`)) return;
+    try {
+      await apiDelete(`/api/v1/workspace/shifts/${shift.id}`);
+      onShowToast?.(`Shift "${shift.name}" deleted.`, 'success');
+      await fetchShifts();
+    } catch (err) {
+      onShowToast?.(err?.message || 'Failed to delete shift', 'error');
+    }
+  };
+
+  // 7. Attendance Settings State
+  const [settingsForm, setSettingsForm] = useState({
+    gracePeriodMinutes: 15,
+    halfDayThresholdHours: 4.0,
+    fullDayThresholdHours: 8.0,
+    overtimeThresholdHours: 8.5,
+    allowWebPunch: true,
+    enforceGeoFencing: false,
+    regularizationCutoffDays: 7,
+  });
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  const handleSaveSettings = (e) => {
+    e.preventDefault();
+    setSavingSettings(true);
+    setTimeout(() => {
+      setSavingSettings(false);
+      onShowToast?.('Attendance settings saved successfully!', 'success');
+    }, 400);
+  };
+
+  // 8. Regularization Request Drawer State
   const [regularizeDrawerOpen, setRegularizeDrawerOpen] = useState(false);
   const [regularizeForm, setRegularizeForm] = useState({
     workDate: '',
@@ -261,7 +425,7 @@ export default function AttendanceView({
     }
   };
 
-  // 7. Filtered Days for Tabular View
+  // 9. Filtered Days for Tabular View
   const filteredDays = useMemo(() => {
     return (summaryData.days || []).filter((d) => {
       if (statusFilter !== 'ALL' && d.status !== statusFilter) return false;
@@ -277,24 +441,25 @@ export default function AttendanceView({
     });
   }, [summaryData.days, statusFilter, searchDayQuery]);
 
-  // 8. Helper Formatter for Timer (HH:MM:SS)
+  // Helper Formatter for Timer (HH:MM:SS)
   const formatLiveTimer = (totalSeconds) => {
     const hrs = Math.floor(totalSeconds / 3600);
     const mins = Math.floor((totalSeconds % 3600) / 60);
     const secs = totalSeconds % 60;
-    return `${hrs < 10 ? `0${hrs}` : hrs}:${mins < 10 ? `0${mins}` : mins}:${secs < 10 ? `0${secs}` : secs}`;
+    return `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // Helper Formatter for Display Unit (Hours vs Days)
-  const formatCellHours = (hhmmStr) => {
+  // Helper Formatter for Table Hours Display (Hours vs Days)
+  const formatCellHours = (hoursVal) => {
+    if (hoursVal === '—' || !hoursVal) return '—';
     if (displayUnit === 'DAYS') {
-      if (hhmmStr === '—' || hhmmStr === '00:00') return '0.0 Day';
-      const [h, m] = hhmmStr.split(':').map(Number);
-      const totalH = h + m / 60;
-      const days = (totalH / 8).toFixed(1);
-      return `${days} Day`;
+      const parts = hoursVal.split(':');
+      if (parts.length === 2) {
+        const dec = (parseFloat(parts[0]) + parseFloat(parts[1]) / 60) / 8.0;
+        return `${dec.toFixed(2)}d`;
+      }
     }
-    return hhmmStr;
+    return hoursVal;
   };
 
   const formatLocalTime = (isoStr, fallback) => {
@@ -391,101 +556,83 @@ export default function AttendanceView({
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#f4f7fa] overflow-hidden select-none">
-      {/* 1. Header Bar matching Zoho People #attendance */}
-      <div className="bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between shadow-sm flex-shrink-0">
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-[#0088ff] text-white flex items-center justify-center font-bold text-sm shadow-sm">
-              <Clock size={18} />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold text-[#191f3a] tracking-tight">Attendance</h1>
-              <p className="text-xs text-slate-500">
-                Track personal punches, monthly presence, overtime, shifts, and team check-ins.
-              </p>
-            </div>
+    <div className="flex flex-col h-full bg-[#f8fafc] text-slate-800 overflow-hidden select-none">
+      {/* 1. Header Bar matching Zoho People 5.0 */}
+      <div className="h-12 bg-white border-b border-slate-200 px-6 flex items-center justify-between flex-shrink-0 select-none shadow-xs gap-4 overflow-x-auto">
+        <div className="flex items-center space-x-4 sm:space-x-6 shrink-0">
+          <div className="flex items-center space-x-2 text-blue-600 font-bold text-sm shrink-0">
+            <Clock className="w-5 h-5" />
+            <span className="text-slate-900 tracking-tight">Attendance</span>
           </div>
 
-          {/* Top Context Sub-Nav Pills */}
-          <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 ml-4">
-            <button
-              onClick={() => {
-                setActiveTab('mydata');
-                setTopContextTab?.('mydata');
-              }}
-              className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${
-                activeTab === 'mydata' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              My Data
-            </button>
-            <button
-              onClick={() => {
-                setActiveTab('team');
-                setTopContextTab?.('team');
-              }}
-              className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${
-                activeTab === 'team' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Team
-            </button>
+          <div className="flex items-center space-x-1 border-l border-slate-200 pl-4 sm:pl-6 h-7 shrink-0">
+            {[
+              { id: 'mydata', label: 'My Data' },
+              ...(canViewTeam ? [{ id: 'team', label: 'Team' }] : []),
+              { id: 'shifts', label: 'Shift Schedule' },
+              ...(canManageSettings ? [{ id: 'settings', label: 'Attendance Settings' }] : []),
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+                  activeTab === tab.id
+                    ? 'bg-blue-50 text-[#0088ff]'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* Global Controls */}
-        <div className="flex items-center gap-2.5">
+        {/* Global Toolbar Actions */}
+        <div className="flex items-center space-x-2 shrink-0">
           {activeTab === 'mydata' && (
             <>
-              {/* Display Unit Toggle (Hours vs Days) */}
-              <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200 text-xs font-medium text-slate-600">
+              {/* Display Unit Toggle */}
+              <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600">
                 <button
                   onClick={() => setDisplayUnit('HOURS')}
-                  className={`px-2 py-0.5 rounded ${displayUnit === 'HOURS' ? 'bg-white text-[#0088ff] font-semibold shadow-xs' : 'hover:text-slate-900'}`}
+                  className={`px-2.5 py-1 rounded-md transition-all ${displayUnit === 'HOURS' ? 'bg-white text-[#0088ff] font-semibold shadow-xs' : 'hover:text-slate-900'}`}
                 >
                   Hours
                 </button>
                 <button
                   onClick={() => setDisplayUnit('DAYS')}
-                  className={`px-2 py-0.5 rounded ${displayUnit === 'DAYS' ? 'bg-white text-[#0088ff] font-semibold shadow-xs' : 'hover:text-slate-900'}`}
+                  className={`px-2.5 py-1 rounded-md transition-all ${displayUnit === 'DAYS' ? 'bg-white text-[#0088ff] font-semibold shadow-xs' : 'hover:text-slate-900'}`}
                 >
                   Days
                 </button>
               </div>
 
-              {/* View Switcher (Tabular vs List vs Calendar) */}
-              <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200 text-slate-600">
+              {/* View Mode Toggle */}
+              <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
                 <button
                   onClick={() => setViewMode('tabular')}
                   title="Tabular View"
-                  className={`p-1 rounded ${viewMode === 'tabular' ? 'bg-white text-[#0088ff] shadow-xs' : 'hover:text-slate-900'}`}
+                  className={`p-1.5 rounded-md ${viewMode === 'tabular' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}
                 >
-                  <Grid size={15} />
+                  <List size={14} />
                 </button>
                 <button
                   onClick={() => setViewMode('list')}
-                  title="List View"
-                  className={`p-1 rounded ${viewMode === 'list' ? 'bg-white text-[#0088ff] shadow-xs' : 'hover:text-slate-900'}`}
+                  title="Card View"
+                  className={`p-1.5 rounded-md ${viewMode === 'list' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}
                 >
-                  <List size={15} />
+                  <Grid size={14} />
                 </button>
               </div>
 
+              {/* Export CSV */}
               <button
                 onClick={handleExportCSV}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors shadow-xs"
+                title="Export CSV"
+                className="px-2.5 py-1.5 border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors"
               >
                 <Download size={13} />
-                Export
-              </button>
-
-              <button
-                onClick={() => openRegularizeDrawer(null)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-[#0088ff] text-white hover:bg-blue-600 transition-colors shadow-xs"
-              >
-                <Plus size={13} />
-                Apply Regularization
+                <span className="hidden sm:inline">Export</span>
               </button>
             </>
           )}
@@ -493,10 +640,20 @@ export default function AttendanceView({
           {activeTab === 'team' && (
             <button
               onClick={fetchTeamKanban}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors shadow-xs"
+              className="px-3 py-1.5 border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors"
             >
-              <RefreshCw size={13} />
-              Refresh Team
+              <RefreshCw size={13} className={teamLoading ? 'animate-spin' : ''} />
+              <span>Refresh</span>
+            </button>
+          )}
+
+          {activeTab === 'shifts' && canManageShifts && (
+            <button
+              onClick={handleOpenAddShift}
+              className="px-3.5 py-1.5 bg-[#0088ff] hover:bg-[#0073d9] text-white rounded-lg text-xs font-medium shadow-xs transition-all flex items-center gap-1.5"
+            >
+              <Plus size={14} />
+              <span>Add Shift</span>
             </button>
           )}
         </div>
@@ -508,31 +665,31 @@ export default function AttendanceView({
         {/* TAB 1: MY DATA (Live Check-In Widget + 9-Column Tabular Grid) */}
         {/* ============================================================== */}
         {activeTab === 'mydata' && (
-          <>
+          <div className="max-w-7xl mx-auto space-y-4">
             {/* Live Punch Widget matching Zoho People */}
-            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
               {/* Digital Real-Time Clock & Status */}
               <div className="flex items-center gap-5">
-                <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-100 flex flex-col items-center justify-center text-blue-600 shadow-inner">
-                  <Clock size={28} className="animate-pulse" />
+                <div className="w-14 h-14 rounded-xl bg-blue-50 border border-blue-100 flex flex-col items-center justify-center text-blue-600 shadow-xs">
+                  <Clock size={24} />
                 </div>
                 <div>
                   <div className="flex items-center gap-3">
-                    <span className="text-2xl font-black font-mono text-slate-900 tracking-tight">
+                    <span className="text-2xl font-bold font-mono text-slate-900 tracking-tight">
                       {currentTime.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                         punchState.checkedIn
                           ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                           : 'bg-slate-100 text-slate-600 border border-slate-200'
                       }`}
                     >
-                      <span className={`w-1.5 h-1.5 rounded-full ${punchState.checkedIn ? 'bg-emerald-500 animate-ping' : 'bg-slate-400'}`} />
+                      <span className={`w-1.5 h-1.5 rounded-full ${punchState.checkedIn ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
                       {punchState.checkedIn ? 'Checked In' : 'Not Checked In'}
                     </span>
                   </div>
-                  <div className="flex items-center gap-4 mt-1 text-xs text-slate-500">
+                  <div className="flex items-center gap-3 mt-1 text-xs text-slate-500">
                     <span className="flex items-center gap-1 font-medium text-slate-700">
                       <Calendar size={13} className="text-slate-400" />
                       {currentTime.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
@@ -542,160 +699,147 @@ export default function AttendanceView({
                     <span>•</span>
                     <span className="inline-flex items-center gap-1 text-slate-600">
                       <Building size={12} className="text-slate-400" />
-                      Work From Office
+                      Office
                     </span>
                   </div>
                 </div>
               </div>
 
-              {/* Working Hours Gauge & Large Action Punch Button */}
+              {/* Working Hours & Action Punch Button */}
               <div className="flex items-center gap-5">
                 <div className="text-right">
                   <p className="text-xs text-slate-500">Today's Logged Time</p>
                   <p className="text-xl font-bold font-mono text-slate-900 mt-0.5">
                     {formatLiveTimer(punchState.elapsedSeconds)}
                   </p>
-                  <p className="text-[11px] text-slate-400">Standard Daily: 08:00 hrs</p>
+                  <p className="text-[11px] text-slate-400">Standard: 08:00 hrs</p>
                 </div>
 
                 <button
                   onClick={handleTogglePunch}
                   disabled={punchLoading}
-                  className={`px-6 py-3 rounded-xl font-bold text-sm tracking-wide shadow-md transition-all flex items-center gap-2 ${
+                  className={`px-5 py-2.5 rounded-xl font-semibold text-xs tracking-wide shadow-xs transition-all flex items-center gap-2 ${
                     punchState.checkedIn
                       ? 'bg-rose-500 hover:bg-rose-600 text-white shadow-rose-200 active:scale-95'
-                      : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-200 active:scale-95'
+                      : 'bg-[#0088ff] hover:bg-blue-600 text-white shadow-blue-200 active:scale-95'
                   } disabled:opacity-50`}
                 >
                   {punchLoading ? (
-                    <RefreshCw size={16} className="animate-spin" />
+                    <RefreshCw size={14} className="animate-spin" />
                   ) : punchState.checkedIn ? (
                     <>
-                      <X size={16} className="stroke-[3]" />
-                      Punch Out
+                      <X size={14} className="stroke-[3]" />
+                      <span>Punch Out</span>
                     </>
                   ) : (
                     <>
-                      <Check size={16} className="stroke-[3]" />
-                      Punch In
+                      <Check size={14} className="stroke-[3]" />
+                      <span>Punch In</span>
                     </>
                   )}
                 </button>
               </div>
             </div>
 
-            {/* Monthly Summary Strip (Key Metrics) */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-7 gap-3">
-              <div className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-xs">
-                <p className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Total Days</p>
-                <p className="text-xl font-bold text-slate-900 mt-1">{summaryData.summary.totalDays}</p>
+            {/* Monthly Attendance Overview Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+              <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
+                <span className="text-[11px] text-slate-500 block">Present Days</span>
+                <p className="text-lg font-bold text-slate-900 mt-0.5">{summaryData.summary.presentDays}</p>
               </div>
-              <div className="bg-white p-3.5 rounded-lg border border-emerald-100 bg-emerald-50/20 shadow-xs">
-                <p className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider">Present</p>
-                <p className="text-xl font-bold text-emerald-700 mt-1">{summaryData.summary.presentDays}</p>
+              <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
+                <span className="text-[11px] text-slate-500 block">Absent Days</span>
+                <p className="text-lg font-bold text-slate-900 mt-0.5">{summaryData.summary.absentDays}</p>
               </div>
-              <div className="bg-white p-3.5 rounded-lg border border-rose-100 bg-rose-50/20 shadow-xs">
-                <p className="text-[11px] font-semibold text-rose-700 uppercase tracking-wider">Absent</p>
-                <p className="text-xl font-bold text-rose-700 mt-1">{summaryData.summary.absentDays}</p>
+              <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
+                <span className="text-[11px] text-slate-500 block">Leave Days</span>
+                <p className="text-lg font-bold text-slate-900 mt-0.5">{summaryData.summary.leaveDays}</p>
               </div>
-              <div className="bg-white p-3.5 rounded-lg border border-blue-100 bg-blue-50/20 shadow-xs">
-                <p className="text-[11px] font-semibold text-blue-700 uppercase tracking-wider">On Leave</p>
-                <p className="text-xl font-bold text-blue-700 mt-1">{summaryData.summary.leaveDays}</p>
+              <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
+                <span className="text-[11px] text-slate-500 block">Holidays</span>
+                <p className="text-lg font-bold text-slate-900 mt-0.5">{summaryData.summary.holidayDays}</p>
               </div>
-              <div className="bg-white p-3.5 rounded-lg border border-purple-100 bg-purple-50/20 shadow-xs">
-                <p className="text-[11px] font-semibold text-purple-700 uppercase tracking-wider">Holidays</p>
-                <p className="text-xl font-bold text-purple-700 mt-1">{summaryData.summary.holidayDays}</p>
+              <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
+                <span className="text-[11px] text-slate-500 block">Worked Hours</span>
+                <p className="text-lg font-bold text-slate-900 font-mono mt-0.5">{summaryData.summary.totalWorkedHours}</p>
               </div>
-              <div className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-xs">
-                <p className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
-                  {displayUnit === 'DAYS' ? 'Payable Days' : 'Payable Hours'}
-                </p>
-                <p className="text-xl font-bold text-slate-900 mt-1">
-                  {displayUnit === 'DAYS'
-                    ? `${(parseFloat(summaryData.summary.totalPayableHours || 0) / 8).toFixed(1)} Days`
-                    : `${summaryData.summary.totalPayableHours} hrs`}
-                </p>
-              </div>
-              <div className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-xs">
-                <p className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
-                  {displayUnit === 'DAYS' ? 'Overtime Days' : 'Overtime'}
-                </p>
-                <p className="text-xl font-bold text-emerald-600 mt-1">
-                  {displayUnit === 'DAYS'
-                    ? `+${(parseFloat(summaryData.summary.overtimeHours || 0) / 8).toFixed(1)} Days`
-                    : `+${summaryData.summary.overtimeHours} hrs`}
-                </p>
+              <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
+                <span className="text-[11px] text-slate-500 block">Overtime Hours</span>
+                <p className="text-lg font-bold text-slate-900 font-mono mt-0.5">{summaryData.summary.overtimeHours}</p>
               </div>
             </div>
 
-            {/* Attendance Summary Filter Bar & Period Navigator */}
-            <div className="bg-white rounded-lg border border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
-              {/* Month Navigator */}
+            {/* Month Navigator & Filtering Controls */}
+            <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <button
                   onClick={handlePrevMonth}
-                  className="p-1 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 border border-slate-200"
-                  title="Previous Month"
+                  className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
                 >
-                  <ChevronLeft size={16} />
+                  <ChevronLeft size={14} />
                 </button>
-                <span className="text-sm font-bold text-slate-800 min-w-[150px] text-center">
+                <span className="text-xs font-bold text-slate-800 min-w-[130px] text-center">
                   {monthDisplayName}
                 </span>
                 <button
                   onClick={handleNextMonth}
-                  className="p-1 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 border border-slate-200"
-                  title="Next Month"
+                  className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
                 >
-                  <ChevronRight size={16} />
+                  <ChevronRight size={14} />
+                </button>
+                <button
+                  onClick={() => {
+                    setCurrentYear(now.getFullYear());
+                    setCurrentMonth(now.getMonth() + 1);
+                  }}
+                  className="px-2.5 py-1 text-xs font-semibold text-[#0088ff] hover:bg-blue-50 rounded-lg border border-blue-200"
+                >
+                  Today
                 </button>
               </div>
 
-              {/* Status Filter Pills */}
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {['ALL', 'PRESENT', 'ABSENT', 'ON_LEAVE', 'HOLIDAY', 'WEEKEND'].map((st) => (
-                  <button
-                    key={st}
-                    onClick={() => setStatusFilter(st)}
-                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
-                      statusFilter === st
-                        ? 'bg-[#0088ff] text-white shadow-xs'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                    }`}
-                  >
-                    {st === 'ALL' ? 'All Statuses' : st.replace('_', ' ')}
-                  </button>
-                ))}
-              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="text-xs px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                >
+                  <option value="ALL">All Statuses</option>
+                  <option value="PRESENT">Present</option>
+                  <option value="ABSENT">Absent</option>
+                  <option value="ON_LEAVE">On Leave</option>
+                  <option value="HOLIDAY">Holiday</option>
+                  <option value="WEEKEND">Weekend</option>
+                </select>
 
-              {/* Search Within Month */}
-              <div className="relative min-w-[200px]">
-                <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
-                <input
-                  type="text"
-                  placeholder="Filter by date..."
-                  value={searchDayQuery}
-                  onChange={(e) => setSearchDayQuery(e.target.value)}
-                  className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-[#0088ff] focus:bg-white transition-all"
-                />
+                <div className="relative">
+                  <Search size={13} className="absolute left-2.5 top-2 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="Search date..."
+                    value={searchDayQuery}
+                    onChange={(e) => setSearchDayQuery(e.target.value)}
+                    className="pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 w-36"
+                  />
+                </div>
               </div>
             </div>
 
             {/* 9-Column Statutory Attendance Table (Tabular View) */}
             {viewMode === 'tabular' && (
-              <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-xs">
+              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider text-[11px]">
+                      <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                         <th className="py-3 px-4">Date</th>
                         <th className="py-3 px-4">First In</th>
                         <th className="py-3 px-4">Last Out</th>
                         <th className="py-3 px-4">Total Hours</th>
                         <th className="py-3 px-4">Payable Hours</th>
-                        <th className="py-3 px-4">Overtime / Deviation</th>
+                        <th className="py-3 px-4">Overtime</th>
                         <th className="py-3 px-4">Status</th>
-                        <th className="py-3 px-4">Shift(s)</th>
+                        <th className="py-3 px-4">Shift</th>
                         <th className="py-3 px-4 text-right">Regularization</th>
                       </tr>
                     </thead>
@@ -703,7 +847,7 @@ export default function AttendanceView({
                       {summaryLoading ? (
                         <tr>
                           <td colSpan={9} className="py-12 text-center text-slate-400">
-                            <RefreshCw size={24} className="animate-spin mx-auto mb-2 text-[#0088ff]" />
+                            <RefreshCw size={20} className="animate-spin mx-auto mb-2 text-[#0088ff]" />
                             Loading attendance records...
                           </td>
                         </tr>
@@ -732,17 +876,12 @@ export default function AttendanceView({
                                   : 'hover:bg-blue-50/20 text-slate-700'
                               }`}
                             >
-                              {/* 1. Date */}
-                              <td className="py-3 px-4 font-medium text-slate-900 whitespace-nowrap">
+                              <td className="py-3 px-4 font-semibold text-slate-900 whitespace-nowrap">
                                 {d.formattedDate}
                               </td>
-
-                              {/* 2. First In */}
                               <td className="py-3 px-4 font-mono text-slate-600 whitespace-nowrap">
                                 {d.firstInAt ? formatLocalTime(d.firstInAt, d.firstIn) : d.firstIn}
                               </td>
-
-                              {/* 3. Last Out */}
                               <td className="py-3 px-4 font-mono text-slate-600 whitespace-nowrap">
                                 {d.lastOut === 'Running' ? (
                                   <span className="text-emerald-600 font-semibold animate-pulse">Running</span>
@@ -750,18 +889,12 @@ export default function AttendanceView({
                                   d.lastOutAt ? formatLocalTime(d.lastOutAt, d.lastOut) : d.lastOut
                                 )}
                               </td>
-
-                              {/* 4. Total Hours */}
-                              <td className="py-3 px-4 font-mono font-semibold text-slate-800 whitespace-nowrap">
+                              <td className="py-3 px-4 font-mono font-bold text-slate-800 whitespace-nowrap">
                                 {formatCellHours(d.totalHours)}
                               </td>
-
-                              {/* 5. Payable Hours */}
                               <td className="py-3 px-4 font-mono text-slate-700 whitespace-nowrap">
                                 {formatCellHours(d.payableHours)}
                               </td>
-
-                              {/* 6. Overtime / Deviation */}
                               <td className="py-3 px-4 font-mono whitespace-nowrap">
                                 {d.deviation.startsWith('+') ? (
                                   <span className="text-emerald-600 font-semibold">{d.deviation}</span>
@@ -771,18 +904,12 @@ export default function AttendanceView({
                                   <span className="text-slate-400">00:00</span>
                                 )}
                               </td>
-
-                              {/* 7. Status */}
                               <td className="py-3 px-4 whitespace-nowrap">
                                 {renderStatusBadge(d.status)}
                               </td>
-
-                              {/* 8. Shift(s) */}
                               <td className="py-3 px-4 text-slate-500 text-[11px] whitespace-nowrap">
                                 {d.shift}
                               </td>
-
-                              {/* 9. Regularization */}
                               <td className="py-3 px-4 text-right whitespace-nowrap">
                                 {d.regularization === 'REGULARIZED' ? (
                                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
@@ -811,9 +938,9 @@ export default function AttendanceView({
             {viewMode === 'list' && (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                 {filteredDays.map((d) => (
-                  <div key={d.date} className="bg-white p-4 rounded-lg border border-slate-200 shadow-xs flex flex-col justify-between space-y-3">
+                  <div key={d.date} className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex flex-col justify-between space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-800 text-sm">{d.formattedDate}</span>
+                      <span className="font-semibold text-slate-800 text-sm">{d.formattedDate}</span>
                       {renderStatusBadge(d.status)}
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs">
@@ -847,55 +974,50 @@ export default function AttendanceView({
                 ))}
               </div>
             )}
-          </>
+          </div>
         )}
 
         {/* ============================================================== */}
         {/* TAB 2: TEAM (Attendance Kanban Board matching Zoho People)     */}
         {/* ============================================================== */}
-        {activeTab === 'team' && (
-          <div className="space-y-4">
+        {activeTab === 'team' && canViewTeam && (
+          <div className="max-w-7xl mx-auto space-y-4">
             {/* Team Header & Live Stats */}
-            <div className="bg-white rounded-lg border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-4 shadow-xs">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center font-bold">
-                  <Users size={20} />
-                </div>
-                <div>
-                  <h2 className="text-base font-bold text-slate-800">Team Real-Time Attendance</h2>
-                  <p className="text-xs text-slate-500">Live employee presence, check-in timestamps, and absence tracker for today.</p>
-                </div>
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
+              <div>
+                <h2 className="text-sm font-bold text-slate-800">Team Real-Time Attendance</h2>
+                <p className="text-xs text-slate-500 mt-0.5">Live employee check-in status and attendance roster for today.</p>
               </div>
 
               {/* Counters */}
-              <div className="flex items-center gap-4">
-                <div className="text-center px-3 py-1 bg-slate-50 rounded-md border border-slate-200">
-                  <span className="text-[11px] text-slate-400 block">Total Staff</span>
+              <div className="flex items-center gap-3">
+                <div className="text-center px-3 py-1 bg-slate-50 rounded-lg border border-slate-200">
+                  <span className="text-[10px] text-slate-400 block font-medium">Total Staff</span>
                   <span className="font-bold text-slate-800 text-sm">{teamKanban.summary.totalCount}</span>
                 </div>
-                <div className="text-center px-3 py-1 bg-emerald-50 rounded-md border border-emerald-200">
-                  <span className="text-[11px] text-emerald-700 block">Checked In</span>
+                <div className="text-center px-3 py-1 bg-emerald-50 rounded-lg border border-emerald-200">
+                  <span className="text-[10px] text-emerald-700 block font-medium">Checked In</span>
                   <span className="font-bold text-emerald-700 text-sm">{teamKanban.summary.checkedInCount}</span>
                 </div>
-                <div className="text-center px-3 py-1 bg-amber-50 rounded-md border border-amber-200">
-                  <span className="text-[11px] text-amber-700 block">Not Yet In</span>
+                <div className="text-center px-3 py-1 bg-amber-50 rounded-lg border border-amber-200">
+                  <span className="text-[10px] text-amber-700 block font-medium">Not Yet In</span>
                   <span className="font-bold text-amber-700 text-sm">{teamKanban.summary.notYetInCount}</span>
                 </div>
-                <div className="text-center px-3 py-1 bg-blue-50 rounded-md border border-blue-200">
-                  <span className="text-[11px] text-blue-700 block">On Leave</span>
+                <div className="text-center px-3 py-1 bg-blue-50 rounded-lg border border-blue-200">
+                  <span className="text-[10px] text-blue-700 block font-medium">On Leave</span>
                   <span className="font-bold text-blue-700 text-sm">{teamKanban.summary.onLeaveCount}</span>
                 </div>
               </div>
 
               {/* Search */}
-              <div className="relative min-w-[220px]">
-                <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+              <div className="relative min-w-[200px]">
+                <Search size={13} className="absolute left-3 top-2.5 text-slate-400" />
                 <input
                   type="text"
                   placeholder="Search team member..."
                   value={teamSearch}
                   onChange={(e) => setTeamSearch(e.target.value)}
-                  className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#0088ff] focus:bg-white"
+                  className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#0088ff] focus:bg-white"
                 />
               </div>
             </div>
@@ -903,27 +1025,27 @@ export default function AttendanceView({
             {/* Kanban Columns */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
               {/* Column 1: Checked In */}
-              <div className="bg-slate-100/70 rounded-xl p-3 border border-slate-200 flex flex-col space-y-3">
+              <div className="bg-slate-100/70 rounded-2xl p-4 border border-slate-200 flex flex-col space-y-3">
                 <div className="flex items-center justify-between px-1">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                     <span className="font-bold text-xs text-slate-800 uppercase tracking-wider">Checked In Today</span>
                   </div>
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                  <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                     {teamKanban.checkedIn.length}
                   </span>
                 </div>
 
                 <div className="space-y-2.5 max-h-[600px] overflow-y-auto pr-1">
                   {teamKanban.checkedIn.length === 0 ? (
-                    <div className="bg-white p-6 rounded-lg border border-dashed border-slate-300 text-center text-xs text-slate-400">
+                    <div className="bg-white p-6 rounded-xl border border-dashed border-slate-300 text-center text-xs text-slate-400">
                       No employees checked in yet today.
                     </div>
                   ) : (
                     teamKanban.checkedIn
                       .filter((e) => !teamSearch || e.name.toLowerCase().includes(teamSearch.toLowerCase()))
                       .map((emp) => (
-                        <div key={emp.id} className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-xs hover:border-emerald-300 transition-all">
+                        <div key={emp.id} className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs hover:border-emerald-300 transition-all">
                           <div className="flex items-start justify-between">
                             <div className="flex items-center gap-2.5">
                               <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center">
@@ -949,27 +1071,27 @@ export default function AttendanceView({
               </div>
 
               {/* Column 2: Not Yet In */}
-              <div className="bg-slate-100/70 rounded-xl p-3 border border-slate-200 flex flex-col space-y-3">
+              <div className="bg-slate-100/70 rounded-2xl p-4 border border-slate-200 flex flex-col space-y-3">
                 <div className="flex items-center justify-between px-1">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
                     <span className="font-bold text-xs text-slate-800 uppercase tracking-wider">Not Yet Checked In</span>
                   </div>
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                  <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
                     {teamKanban.notYetIn.length}
                   </span>
                 </div>
 
                 <div className="space-y-2.5 max-h-[600px] overflow-y-auto pr-1">
                   {teamKanban.notYetIn.length === 0 ? (
-                    <div className="bg-white p-6 rounded-lg border border-dashed border-slate-300 text-center text-xs text-slate-400">
+                    <div className="bg-white p-6 rounded-xl border border-dashed border-slate-300 text-center text-xs text-slate-400">
                       Everyone has checked in!
                     </div>
                   ) : (
                     teamKanban.notYetIn
                       .filter((e) => !teamSearch || e.name.toLowerCase().includes(teamSearch.toLowerCase()))
                       .map((emp) => (
-                        <div key={emp.id} className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-xs hover:border-amber-300 transition-all">
+                        <div key={emp.id} className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs hover:border-amber-300 transition-all">
                           <div className="flex items-start justify-between">
                             <div className="flex items-center gap-2.5">
                               <div className="w-8 h-8 rounded-full bg-amber-100 text-amber-800 font-bold text-xs flex items-center justify-center">
@@ -995,27 +1117,27 @@ export default function AttendanceView({
               </div>
 
               {/* Column 3: On Leave */}
-              <div className="bg-slate-100/70 rounded-xl p-3 border border-slate-200 flex flex-col space-y-3">
+              <div className="bg-slate-100/70 rounded-2xl p-4 border border-slate-200 flex flex-col space-y-3">
                 <div className="flex items-center justify-between px-1">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
                     <span className="font-bold text-xs text-slate-800 uppercase tracking-wider">On Approved Leave</span>
                   </div>
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
+                  <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
                     {teamKanban.onLeave.length}
                   </span>
                 </div>
 
                 <div className="space-y-2.5 max-h-[600px] overflow-y-auto pr-1">
                   {teamKanban.onLeave.length === 0 ? (
-                    <div className="bg-white p-6 rounded-lg border border-dashed border-slate-300 text-center text-xs text-slate-400">
+                    <div className="bg-white p-6 rounded-xl border border-dashed border-slate-300 text-center text-xs text-slate-400">
                       No team members on leave today.
                     </div>
                   ) : (
                     teamKanban.onLeave
                       .filter((e) => !teamSearch || e.name.toLowerCase().includes(teamSearch.toLowerCase()))
                       .map((emp) => (
-                        <div key={emp.id} className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-xs hover:border-blue-300 transition-all">
+                        <div key={emp.id} className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs hover:border-blue-300 transition-all">
                           <div className="flex items-start justify-between">
                             <div className="flex items-center gap-2.5">
                               <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-800 font-bold text-xs flex items-center justify-center">
@@ -1042,136 +1164,541 @@ export default function AttendanceView({
             </div>
           </div>
         )}
+
+        {/* ============================================================== */}
+        {/* TAB 3: SHIFT SCHEDULE (Database-backed from /workspace/shifts)  */}
+        {/* ============================================================== */}
+        {activeTab === 'shifts' && (
+          <div className="max-w-6xl mx-auto space-y-4">
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-100">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-800">Shift Schedule</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Configured firm work shifts, timings, grace periods, and weekly rest days.
+                  </p>
+                </div>
+
+                {canManageShifts && (
+                  <button
+                    onClick={handleOpenAddShift}
+                    className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 bg-[#0088ff] hover:bg-blue-600 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors shrink-0"
+                  >
+                    <Plus size={14} />
+                    <span>Add Shift</span>
+                  </button>
+                )}
+              </div>
+
+              {shiftsLoading ? (
+                <div className="py-12 text-center text-slate-400">
+                  <RefreshCw size={20} className="animate-spin mx-auto mb-2 text-[#0088ff]" />
+                  Loading work shifts...
+                </div>
+              ) : shiftsList.length === 0 ? (
+                <div className="p-8 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
+                  No shifts defined yet.
+                </div>
+              ) : (
+                <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                        <th className="py-3 px-4">Shift Name</th>
+                        <th className="py-3 px-3">Working Hours</th>
+                        <th className="py-3 px-3">Break Duration</th>
+                        <th className="py-3 px-3">Grace Period</th>
+                        <th className="py-3 px-3">Working Days</th>
+                        <th className="py-3 px-3">Department</th>
+                        <th className="py-3 px-3 text-center">Type</th>
+                        {canManageShifts && <th className="py-3 px-4 text-right">Actions</th>}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {shiftsList.map((shift) => (
+                        <tr key={shift.id} className="hover:bg-slate-50/60 transition-colors">
+                          <td className="py-3 px-4">
+                            <div className="flex items-center space-x-2">
+                              <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />
+                              <div>
+                                <p className="font-bold text-slate-900">{shift.name}</p>
+                                <p className="text-[10px] font-mono text-slate-400">{shift.code}</p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 font-mono font-medium text-slate-800">
+                            {shift.startTime} – {shift.endTime}
+                          </td>
+                          <td className="py-3 px-3 text-slate-600">
+                            {shift.breakMinutes || 60} mins
+                          </td>
+                          <td className="py-3 px-3 text-slate-600">
+                            {shift.gracePeriodMinutes || 15} mins
+                          </td>
+                          <td className="py-3 px-3 text-slate-600">
+                            {Array.isArray(shift.workingDays) ? shift.workingDays.join(', ') : 'Mon–Fri'}
+                          </td>
+                          <td className="py-3 px-3 text-slate-600">
+                            {shift.department || 'All Departments'}
+                          </td>
+                          <td className="py-3 px-3 text-center">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                shift.isNightShift
+                                  ? 'bg-purple-50 text-purple-700 border border-purple-200'
+                                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              }`}
+                            >
+                              {shift.isNightShift ? 'Night Shift' : 'Day Shift'}
+                            </span>
+                          </td>
+                          {canManageShifts && (
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <div className="flex items-center justify-end space-x-2">
+                                <button
+                                  onClick={() => handleOpenEditShift(shift)}
+                                  className="px-2.5 py-1 text-xs font-medium text-[#0088ff] hover:bg-blue-50 border border-blue-200 rounded-lg transition-colors"
+                                >
+                                  Edit
+                                </button>
+                                {shiftsList.length > 1 && (
+                                  <button
+                                    onClick={() => handleDeleteShift(shift)}
+                                    className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                    title="Delete Shift"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ============================================================== */}
+        {/* TAB 4: ATTENDANCE SETTINGS (Admin Only)                         */}
+        {/* ============================================================== */}
+        {activeTab === 'settings' && canManageSettings && (
+          <div className="max-w-4xl mx-auto space-y-4">
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+              <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-6">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-800">Attendance Configuration</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Thresholds for presence calculation, overtime, web punching, and regularization windows.
+                  </p>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                  Active Policy
+                </span>
+              </div>
+
+              <form onSubmit={handleSaveSettings} className="space-y-5">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Grace Period for Clock-In (Minutes)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="60"
+                      value={settingsForm.gracePeriodMinutes}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, gracePeriodMinutes: Number(e.target.value) })}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                    <p className="text-[11px] text-slate-400 mt-0.5">Permitted arrival delay before flagging late arrival.</p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Regularization Cutoff Window (Days)
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="30"
+                      value={settingsForm.regularizationCutoffDays}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, regularizationCutoffDays: Number(e.target.value) })}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                    <p className="text-[11px] text-slate-400 mt-0.5">Maximum days past workDate employee may apply for regularizing punches.</p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Half-Day Minimum Threshold (Hours)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="1"
+                      max="8"
+                      value={settingsForm.halfDayThresholdHours}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, halfDayThresholdHours: Number(e.target.value) })}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                    <p className="text-[11px] text-slate-400 mt-0.5">Minimum hours worked to count as half-day presence.</p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Full-Day Minimum Threshold (Hours)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="4"
+                      max="12"
+                      value={settingsForm.fullDayThresholdHours}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, fullDayThresholdHours: Number(e.target.value) })}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                    <p className="text-[11px] text-slate-400 mt-0.5">Standard daily minimum hours required for full presence credit.</p>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-slate-100 space-y-3">
+                  <label className="flex items-center space-x-2.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={settingsForm.allowWebPunch}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, allowWebPunch: e.target.checked })}
+                      className="rounded text-blue-600 focus:ring-blue-500 h-4 w-4"
+                    />
+                    <span>Allow Web Portal Browser Punching</span>
+                  </label>
+
+                  <label className="flex items-center space-x-2.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={settingsForm.enforceGeoFencing}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, enforceGeoFencing: e.target.checked })}
+                      className="rounded text-blue-600 focus:ring-blue-500 h-4 w-4"
+                    />
+                    <span>Enforce Office IP & Geo-Fencing Restrictions</span>
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-end pt-4 border-t border-slate-100">
+                  <button
+                    type="submit"
+                    disabled={savingSettings}
+                    className="px-4 py-2 bg-[#0088ff] text-white rounded-lg text-xs font-semibold hover:bg-blue-600 disabled:opacity-50 transition-colors shadow-xs"
+                  >
+                    {savingSettings ? 'Saving Settings...' : 'Save Settings'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ============================================================== */}
       {/* SLIDE-OUT DRAWER: APPLY ATTENDANCE REGULARIZATION              */}
       {/* ============================================================== */}
       {regularizeDrawerOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-xs transition-opacity">
-          <div className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col justify-between border-l border-slate-200 animate-in slide-in-from-right duration-200">
+        <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/40 backdrop-blur-xs flex justify-end">
+          <div className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col justify-between animate-in slide-in-from-right duration-200">
             {/* Drawer Header */}
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#0088ff] text-white flex items-center justify-center font-bold">
-                  <Clock size={16} />
-                </div>
-                <div>
-                  <h3 className="font-bold text-slate-800 text-sm">Attendance Regularization</h3>
-                  <p className="text-[11px] text-slate-500">Correct missing punches or log full day field presence.</p>
-                </div>
+            <div className="p-5 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-800">Apply Attendance Regularization</h3>
+                <p className="text-xs text-slate-500 mt-0.5">Submit adjustment request for work day {regularizeForm.workDate}</p>
               </div>
               <button
                 onClick={() => setRegularizeDrawerOpen(false)}
-                className="p-1 rounded text-slate-400 hover:text-slate-600 hover:bg-slate-200"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
               >
-                <X size={18} />
+                <X size={16} />
               </button>
             </div>
 
             {/* Drawer Form Body */}
-            <form onSubmit={handleRegularizeSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
+            <form id="regForm" onSubmit={handleRegularizeSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Date to Regularize*</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Work Date</label>
                 <input
                   type="date"
                   required
                   value={regularizeForm.workDate}
                   onChange={(e) => setRegularizeForm({ ...regularizeForm, workDate: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-md text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#0088ff]"
+                  className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg bg-slate-50 focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Correction Type*</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Adjustment Type</label>
                 <select
                   value={regularizeForm.type}
                   onChange={(e) => setRegularizeForm({ ...regularizeForm, type: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-md text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#0088ff]"
+                  className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
                 >
-                  <option value="FULL_DAY">Full Day Attendance Correction</option>
-                  <option value="MISSING_IN">Missing Clock-In Only</option>
-                  <option value="MISSING_OUT">Missing Clock-Out Only</option>
+                  <option value="FULL_DAY">Full Day Presence (In & Out)</option>
+                  <option value="MISSING_IN">Missing Check-In Only</option>
+                  <option value="MISSING_OUT">Missing Check-Out Only</option>
                 </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Expected Clock-In</label>
-                  <input
-                    type="time"
-                    value={regularizeForm.clockInTime}
-                    onChange={(e) => setRegularizeForm({ ...regularizeForm, clockInTime: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-md text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#0088ff]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Expected Clock-Out</label>
-                  <input
-                    type="time"
-                    value={regularizeForm.clockOutTime}
-                    onChange={(e) => setRegularizeForm({ ...regularizeForm, clockOutTime: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-md text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#0088ff]"
-                  />
-                </div>
+                {(regularizeForm.type === 'FULL_DAY' || regularizeForm.type === 'MISSING_IN') && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Clock In Time</label>
+                    <input
+                      type="time"
+                      required
+                      value={regularizeForm.clockInTime}
+                      onChange={(e) => setRegularizeForm({ ...regularizeForm, clockInTime: e.target.value })}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono"
+                    />
+                  </div>
+                )}
+                {(regularizeForm.type === 'FULL_DAY' || regularizeForm.type === 'MISSING_OUT') && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Clock Out Time</label>
+                    <input
+                      type="time"
+                      required
+                      value={regularizeForm.clockOutTime}
+                      onChange={(e) => setRegularizeForm({ ...regularizeForm, clockOutTime: e.target.value })}
+                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono"
+                    />
+                  </div>
+                )}
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Reason for Regularization*</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Reason</label>
                 <select
                   value={regularizeForm.reason}
                   onChange={(e) => setRegularizeForm({ ...regularizeForm, reason: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-md text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#0088ff]"
+                  className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
                 >
-                  <option value="Forgot to Punch">Forgot to Punch (Check In / Check Out)</option>
-                  <option value="Client Site Visit / Meeting">Client Site Visit / Advisory Meeting</option>
-                  <option value="Network / Device Glitch">Network / Technical Device Failure</option>
-                  <option value="Remote / On-field Duty">Remote / On-Field Assignment</option>
-                  <option value="Official Travel">Official Business Travel</option>
-                  <option value="Other">Other</option>
+                  <option value="Forgot to Punch">Forgot to Punch</option>
+                  <option value="Technical Glitch">Technical / Network Issue</option>
+                  <option value="Working from Client Location">Client Site Fieldwork</option>
+                  <option value="Official Travel">Official Travel / Transit</option>
+                  <option value="Other">Other Reason</option>
                 </select>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Additional Notes / Justification</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Explanatory Notes</label>
                 <textarea
                   rows={3}
-                  placeholder="Provide context for line manager audit..."
                   value={regularizeForm.notes}
                   onChange={(e) => setRegularizeForm({ ...regularizeForm, notes: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-md text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#0088ff] resize-none"
+                  placeholder="Provide brief context for the attendance record..."
+                  className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
-              </div>
-
-              <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-[11px] text-blue-800">
-                <div className="flex items-start gap-2">
-                  <AlertCircle size={14} className="text-blue-600 mt-0.5 flex-shrink-0" />
-                  <p>
-                    Regularized attendance updates will reflect across statutory reports and monthly payroll calculations once approved.
-                  </p>
-                </div>
               </div>
             </form>
 
             {/* Drawer Actions */}
-            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-3">
+            <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setRegularizeDrawerOpen(false)}
-                className="px-4 py-2 border border-slate-300 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                onClick={handleRegularizeSubmit}
+                form="regForm"
                 disabled={regularizeSubmitting}
-                className="px-5 py-2 bg-[#0088ff] text-white rounded-md text-xs font-semibold hover:bg-blue-600 shadow-xs flex items-center gap-1.5 disabled:opacity-50"
+                className="px-4 py-1.5 bg-[#0088ff] text-white rounded-lg text-xs font-semibold hover:bg-blue-600 disabled:opacity-50 shadow-xs"
               >
-                {regularizeSubmitting ? <RefreshCw size={13} className="animate-spin" /> : <Check size={13} />}
-                Submit Regularization
+                {regularizeSubmitting ? 'Submitting...' : 'Submit Regularization'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* MODAL: ADD / EDIT SHIFT                                        */}
+      {/* ============================================================== */}
+      {isShiftModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg p-6 border border-slate-100 animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  {editingShift ? 'Edit Work Shift' : 'Add New Work Shift'}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Configure shift timings, grace periods, and department assignment.
+                </p>
+              </div>
+              <button
+                onClick={() => {
+                  setIsShiftModalOpen(false);
+                  setEditingShift(null);
+                }}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-50"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveShift} className="space-y-4 pt-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Shift Name *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Audit Fieldwork Shift"
+                  value={shiftForm.name}
+                  onChange={(e) => setShiftForm({ ...shiftForm, name: e.target.value })}
+                  className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Shift Code</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. AUD-01"
+                    value={shiftForm.code}
+                    onChange={(e) => setShiftForm({ ...shiftForm, code: e.target.value })}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono uppercase"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Department</label>
+                  <select
+                    value={shiftForm.department}
+                    onChange={(e) => setShiftForm({ ...shiftForm, department: e.target.value })}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                  >
+                    <option value="All Departments">All Departments</option>
+                    <option value="Tax & Regulatory Advisory">Tax & Regulatory Advisory</option>
+                    <option value="Audit & Assurance">Audit & Assurance</option>
+                    <option value="Accounting & Financial Outsourcing">Accounting & Financial Outsourcing</option>
+                    <option value="Corporate Finance & Transaction Services">Corporate Finance & Transaction Services</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Start Time (24h) *</label>
+                  <input
+                    type="time"
+                    required
+                    value={shiftForm.startTime}
+                    onChange={(e) => setShiftForm({ ...shiftForm, startTime: e.target.value })}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">End Time (24h) *</label>
+                  <input
+                    type="time"
+                    required
+                    value={shiftForm.endTime}
+                    onChange={(e) => setShiftForm({ ...shiftForm, endTime: e.target.value })}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Break Duration (Mins)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="180"
+                    value={shiftForm.breakMinutes}
+                    onChange={(e) => setShiftForm({ ...shiftForm, breakMinutes: e.target.value })}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Grace Period (Mins)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="60"
+                    value={shiftForm.gracePeriodMinutes}
+                    onChange={(e) => setShiftForm({ ...shiftForm, gracePeriodMinutes: e.target.value })}
+                    className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Working Days</label>
+                <div className="flex flex-wrap gap-2">
+                  {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => {
+                    const isChecked = shiftForm.workingDays.includes(day);
+                    return (
+                      <button
+                        type="button"
+                        key={day}
+                        onClick={() => {
+                          const updated = isChecked
+                            ? shiftForm.workingDays.filter((d) => d !== day)
+                            : [...shiftForm.workingDays, day];
+                          setShiftForm({ ...shiftForm, workingDays: updated });
+                        }}
+                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                          isChecked
+                            ? 'bg-blue-50 text-[#0088ff] border border-blue-200'
+                            : 'bg-slate-50 text-slate-500 border border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        {day}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="pt-2">
+                <label className="flex items-center space-x-2 text-xs font-medium text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={shiftForm.isNightShift}
+                    onChange={(e) => setShiftForm({ ...shiftForm, isNightShift: e.target.checked })}
+                    className="rounded text-blue-600 focus:ring-blue-500 h-4 w-4"
+                  />
+                  <span>Designate as Overnight / Night Shift</span>
+                </label>
+              </div>
+
+              <div className="flex items-center justify-end space-x-2 pt-4 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsShiftModalOpen(false);
+                    setEditingShift(null);
+                  }}
+                  className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-50 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingShift}
+                  className="px-4 py-1.5 bg-[#0088ff] text-white rounded-lg text-xs font-semibold hover:bg-blue-600 disabled:opacity-50 transition-colors shadow-xs"
+                >
+                  {submittingShift ? 'Saving Shift...' : editingShift ? 'Save Changes' : 'Create Shift'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

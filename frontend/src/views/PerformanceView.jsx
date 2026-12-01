@@ -15,6 +15,7 @@ import {
 } from '../components/Icons';
 import { apiGet, apiPost, apiPut, apiPatch, unwrapList } from '../utils/api';
 import OkrConfigurationView from './OkrConfigurationView';
+import Scorecard360View from './Scorecard360View';
 import {
   KraWeightingPanel,
   SkillSetMatrixPanel,
@@ -252,9 +253,75 @@ export default function PerformanceView({
     { label: 'High', min: 71, max: 100 },
   ]);
   const [appraisalTemplates, setAppraisalTemplates] = useState([
-    { id: 'tpl-1', title: 'Yearly Appraisal with Hike', headerBg: 'bg-[#7c69ef]', items: ['Self Appraisal', 'Manager Review'] },
-    { id: 'tpl-2', title: 'Yearly Appraisal with Self and Multi-Rater', headerBg: 'bg-[#3b82f6]', items: ['Self Appraisal', 'Multi-Rater', 'Manager Review'] },
-    { id: 'tpl-3', title: 'Yearly Appraisal with Self and Review', headerBg: 'bg-[#c28e2c]', items: ['Self Appraisal', 'Manager Review'] },
+    {
+      id: 'tpl-nda-annual',
+      code: 'TPL-NDA-ANNUAL',
+      title: 'Ndakala Annual Performance & Partner Review',
+      category: 'Permanent Staff',
+      description: 'Annual appraisal cycle aligned to financial year (Jan 1 - Jan 20). Evaluates quarterly weighted average scores across 6 SMART KPIs (5%-100% weighting) and Ndakala core values.',
+      headerBg: 'bg-[#0f172a]',
+      items: [
+        '1. Employee Self-Appraisal (Behaviors & Results)',
+        '2. Line Manager 1:1 Discussion & KPI Scoring (5%-100% weighting)',
+        '3. Formal Bilateral Review Meeting & Development Agreement',
+        '4. HR Calibration & Distribution Moderation (5/10/70/10/5)',
+        '5. Managing Partner Final Approval & Reward Linkage',
+      ],
+    },
+    {
+      id: 'tpl-nda-quarterly',
+      code: 'TPL-NDA-QUARTERLY',
+      title: 'Ndakala Functional Quarterly Check-In',
+      category: 'Active Practice Areas',
+      description: 'Functional quarterly review conducted by Line Managers for continuous coaching, timesheet billability alignment, and KPI amendments.',
+      headerBg: 'bg-[#0284c7]',
+      items: [
+        '1. Quarterly Milestone Progress & Billable Hours Review',
+        '2. Line Manager Continuous Coaching & Functional Feedback',
+        '3. Objective & KPI Mid-Year Revision / Amendment',
+      ],
+    },
+    {
+      id: 'tpl-nda-probation',
+      code: 'TPL-NDA-PROBATION',
+      title: 'Ndakala Confirmation & Probation Appraisal',
+      category: 'Probationary Staff',
+      description: 'Confirmation appraisal conducted before probation completion. If employee has served < 3 months, Rating 1 applies; otherwise rated on 2-6 scale to support confirmation.',
+      headerBg: 'bg-[#059669]',
+      items: [
+        '1. Probation Objective & Target Review',
+        '2. Line Manager Probation Confirmation Report',
+        '3. HR & Partner Confirmation Sign-Off',
+      ],
+    },
+    {
+      id: 'tpl-nda-360-leadership',
+      code: 'TPL-NDA-360',
+      title: 'Ndakala 360° Multi-Rater Leadership Review',
+      category: 'Leadership & Management',
+      description: 'Multi-rater 360 review for Practice Leaders, Managers, and Partners with reviewee identity protection and HR/Executive audit visibility.',
+      headerBg: 'bg-[#7c3aed]',
+      items: [
+        '1. Self-Evaluation',
+        '2. Multi-Rater Anonymous Peer Feedback (Identity Protected)',
+        '3. Practice Leader Assessment',
+        '4. Managing Partner Calibration',
+      ],
+    },
+    {
+      id: 'tpl-nda-pip',
+      code: 'TPL-NDA-PIP',
+      title: 'Ndakala Performance Improvement Plan (Capability PIP)',
+      category: 'Capability Process',
+      description: 'Mandatory capability plan for staff awarded Rating 2 (Poor Performance) or unresolved Rating 3 (Inconsistent). Strictly capped at 1-3 months with monthly check-ins.',
+      headerBg: 'bg-[#dc2626]',
+      items: [
+        '1. Documented Performance Gap Identification & SMART Targets',
+        '2. Signed Bilateral PIP Report & Formal HR Performance Notice',
+        '3. Monthly Structured Check-Ins & Coaching Evidence',
+        '4. Human-Decided Outcome (Clearance / Extension / Fair Hearing)',
+      ],
+    },
   ]);
   const [tplModal, setTplModal] = useState(null); // null | { id?, title, itemsText }
   const [amendMode, setAmendMode] = useState(false);
@@ -482,7 +549,7 @@ export default function PerformanceView({
           {/* Left Panel: Performance Service Description & Illustration */}
           <div className="lg:col-span-5 bg-[#f5f8ff] p-8 flex flex-col justify-between border-r border-slate-100">
             <div>
-              <h2 className="text-xl font-bold text-slate-800 mb-3">Performance Service</h2>
+              <h2 className="text-ui-title text-slate-800 mb-3">Performance Service</h2>
               <p className="text-xs text-slate-600 leading-relaxed">
                 The Performance Management service helps you assess and enhance employee
                 performance accurately with intuitive metrics and employee-centric practices. From
@@ -511,7 +578,7 @@ export default function PerformanceView({
           <div className="lg:col-span-7 p-8 flex flex-col justify-between">
             {carouselStep === 1 && (
               <div>
-                <h3 className="text-base font-bold text-slate-800 mb-1.5">Review Methods</h3>
+                <h3 className="text-base font-semibold text-slate-800 mb-1.5">Review Methods</h3>
                 <p className="text-xs text-slate-500 mb-5">
                   A range of performance evaluation methods tailored to enhance employee
                   performance, suitable for organizations of any size and type.
@@ -559,7 +626,7 @@ export default function PerformanceView({
 
             {carouselStep === 2 && (
               <div>
-                <h3 className="text-base font-bold text-slate-800 mb-1.5">Review Types</h3>
+                <h3 className="text-base font-semibold text-slate-800 mb-1.5">Review Types</h3>
                 <p className="text-xs text-slate-500 mb-5">
                   Use different review methods to facilitate a more comprehensive evaluation of
                   employee performance and development needs.
@@ -596,10 +663,10 @@ export default function PerformanceView({
 
             {carouselStep === 3 && (
               <div className="flex flex-col items-center justify-center text-center my-auto">
-                <h3 className="text-base font-bold text-slate-800 mb-6">
+                <h3 className="text-base font-semibold text-slate-800 mb-6">
                   How does performance management work in Ndakala People?
                 </h3>
-                <div className="space-y-4 max-w-md w-full text-left text-xs">
+                <div className="space-y-4 max-w-md w-full text-left text-[13px]">
                   <div className="p-4 rounded-lg border border-amber-200 bg-amber-50/30">
                     <p className="font-semibold text-slate-800">Create an appraisal template</p>
                     <p className="text-slate-500 mt-1">
@@ -670,6 +737,11 @@ export default function PerformanceView({
     const loadCycleAnalytics = async (cycleId) => {
       if (!cycleId) return;
       setSelectedCycleId(cycleId);
+      if (!canViewPerfReports) {
+        setCycleMetrics(null);
+        setFormulaConfig(null);
+        return;
+      }
       const [m, fc] = await Promise.all([
         apiGet(`/api/v1/performance/cycles/${cycleId}/metrics`).catch(() => null),
         apiGet(`/api/v1/performance/cycles/${cycleId}/formula-config`).catch(() => null),
@@ -683,7 +755,7 @@ export default function PerformanceView({
     const canSelfSubmitObj = Boolean(actorEmployeeId) || employees.length > 0;
 
     return (
-      <div className="flex-1 bg-[#edf1f7] p-5 overflow-y-auto space-y-4 text-xs">
+      <div className="flex-1 bg-[#edf1f7] p-5 overflow-y-auto space-y-4 text-[13px]">
         <div className="bg-white rounded-md border border-slate-200 p-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-slate-800">
@@ -696,6 +768,7 @@ export default function PerformanceView({
           <div className="flex flex-wrap items-center gap-2">
             {[
               { id: 'appraisals', label: `Appraisals (${appraisals.length})` },
+              { id: 'scorecard360', label: '360° Scorecard & Matrix' },
               { id: 'objectives', label: `Goal Sheets & OKRs (${objectiveSets.length})` },
               { id: 'kra', label: 'KRA' },
               { id: 'competency', label: 'Competency' },
@@ -824,7 +897,7 @@ export default function PerformanceView({
                                 {set.status}
                               </span>
                               {set.isImmutable && (
-                                <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 text-[10px] font-medium">
+                                <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 text-[11px] font-medium">
                                   Immutable Record
                                 </span>
                               )}
@@ -1688,6 +1761,17 @@ export default function PerformanceView({
           </div>
         )}
 
+        {opsSubTab === 'scorecard360' && (
+          <Scorecard360View
+            currentUser={currentUser}
+            employees={employees}
+            performanceCycles={performanceCycles}
+            canManageCycles={canManageCycles}
+            canReview={canManageCycles || canManageTeamAppraisal || canModerateAppraisal}
+            onShowToast={notify}
+          />
+        )}
+
         {opsSubTab === 'kra' && <KraWeightingPanel onShowToast={notify} />}
 
         {opsSubTab === 'competency' && <CompetencyFrameworkPanel onShowToast={notify} />}
@@ -1976,7 +2060,7 @@ export default function PerformanceView({
                 </select>
                 <input type="text" value={goalSheetTitle} onChange={(e) => setGoalSheetTitle(e.target.value)} placeholder="Goal Sheet Title" className="px-2.5 py-1.5 border border-slate-300 rounded" />
               </div>
-              <div className="flex-1 overflow-y-auto p-6 space-y-3 text-xs">
+              <div className="flex-1 overflow-y-auto p-6 space-y-3 text-[13px]">
                 {objectives.map((obj, i) => (
                   <div key={i} className="grid grid-cols-12 gap-3 items-center">
                     <span className="col-span-1 font-semibold text-slate-500">#{i + 1}</span>
@@ -2176,8 +2260,8 @@ export default function PerformanceView({
     <div className="flex flex-1 h-full bg-[#edf1f7] overflow-hidden relative">
       {/* Top-center E-Signature error banner when triggered */}
       {eSignErrorBanner && (
-        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-50 bg-rose-50 border border-rose-300 text-rose-800 rounded-md shadow-lg flex items-center overflow-hidden text-xs">
-          <div className="bg-rose-500 text-white px-2.5 py-2.5 font-bold">!</div>
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-50 bg-rose-50 border border-rose-300 text-rose-800 rounded-md shadow-lg flex items-center overflow-hidden text-[13px]">
+          <div className="bg-rose-500 text-white px-2.5 py-2.5 font-semibold">!</div>
           <span className="px-3.5 py-2 font-medium">
             At least one e-sign application integration must be configured to enable this feature.
           </span>
@@ -2227,7 +2311,7 @@ export default function PerformanceView({
       </div>
 
       {/* Right Main Settings Canvas */}
-      <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+      <div className="flex-1 overflow-y-auto p-5 space-y-4 text-[13px]">
         {savedIndicator && (
           <div className="fixed right-8 top-16 z-40 bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 shadow-xs">
             <Check size={13} />
@@ -2951,7 +3035,13 @@ export default function PerformanceView({
               <button
                 type="button"
                 onClick={() =>
-                  setTplModal({ id: '', title: '', itemsText: 'Self Appraisal, Manager Review' })
+                  setTplModal({
+                    id: '',
+                    code: '',
+                    title: '',
+                    description: '',
+                    itemsText: 'Self Appraisal, Manager Review',
+                  })
                 }
                 className="px-4 py-1.5 bg-[#0088ff] hover:bg-[#0073d9] text-white text-xs font-medium rounded shadow-2xs"
               >
@@ -2965,13 +3055,23 @@ export default function PerformanceView({
                   className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden flex flex-col justify-between"
                 >
                   <div>
-                    <div className={`${tpl.headerBg || 'bg-[#3b82f6]'} text-white px-5 py-3 font-semibold text-xs`}>
-                      {tpl.title}
+                    <div className={`${tpl.headerBg || 'bg-[#3b82f6]'} text-white px-5 py-3 font-semibold text-xs flex items-center justify-between`}>
+                      <span>{tpl.title}</span>
+                      {tpl.code && (
+                        <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded font-mono font-medium tracking-wide">
+                          {tpl.code}
+                        </span>
+                      )}
                     </div>
+                    {tpl.description && (
+                      <div className="px-5 pt-3 pb-2 text-[11px] text-slate-500 leading-relaxed border-b border-slate-100">
+                        {tpl.description}
+                      </div>
+                    )}
                     <div className="p-5 space-y-2.5">
                       {tpl.items.map((it) => (
                         <div key={it} className="flex items-center gap-2 text-slate-700">
-                          <span className="w-4 h-4 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center text-[10px]">
+                          <span className="w-4 h-4 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center text-[11px]">
                             ✓
                           </span>
                           <span>{it}</span>
@@ -2993,7 +3093,9 @@ export default function PerformanceView({
                         onClick={() =>
                           setTplModal({
                             id: tpl.id,
+                            code: tpl.code || '',
                             title: tpl.title,
+                            description: tpl.description || '',
                             itemsText: tpl.items.join(', '),
                           })
                         }
@@ -3401,7 +3503,7 @@ export default function PerformanceView({
 
       {tplModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="bg-white rounded-lg shadow-2xl border border-slate-200 p-5 max-w-md w-full space-y-3 text-xs">
+          <div className="bg-white rounded-lg shadow-2xl border border-slate-200 p-5 max-w-md w-full space-y-3 text-[13px]">
             <div className="flex items-center justify-between border-b pb-2">
               <h4 className="font-semibold text-slate-800">
                 {tplModal.id ? 'Edit Appraisal Template' : 'Create Appraisal Template'}
@@ -3418,14 +3520,27 @@ export default function PerformanceView({
                 let next;
                 if (tplModal.id) {
                   next = appraisalTemplates.map((t) =>
-                    t.id === tplModal.id ? { ...t, title: tplModal.title.trim(), items } : t
+                    t.id === tplModal.id
+                      ? {
+                          ...t,
+                          title: tplModal.title.trim(),
+                          code: tplModal.code ? tplModal.code.trim() : t.code,
+                          description:
+                            tplModal.description !== undefined
+                              ? tplModal.description.trim()
+                              : t.description,
+                          items,
+                        }
+                      : t
                   );
                 } else {
                   next = [
                     ...appraisalTemplates,
                     {
                       id: `tpl-${Date.now()}`,
+                      code: tplModal.code ? tplModal.code.trim() : `TPL-NDA-CUSTOM-${Date.now()}`,
                       title: tplModal.title.trim(),
+                      description: tplModal.description ? tplModal.description.trim() : '',
                       headerBg: 'bg-[#0088ff]',
                       items: items.length ? items : ['Self Appraisal', 'Manager Review'],
                     },
@@ -3437,14 +3552,35 @@ export default function PerformanceView({
               }}
               className="space-y-3"
             >
+              <div className="grid grid-cols-3 gap-3">
+                <div className="col-span-1">
+                  <label className="block font-medium text-slate-600 mb-1">Code</label>
+                  <input
+                    value={tplModal.code || ''}
+                    onChange={(e) => setTplModal({ ...tplModal, code: e.target.value })}
+                    placeholder="TPL-NDA-..."
+                    className="w-full px-3 py-2 border border-slate-300 rounded font-mono text-xs uppercase"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="block font-medium text-slate-600 mb-1">Template Title</label>
+                  <input
+                    required
+                    value={tplModal.title}
+                    onChange={(e) => setTplModal({ ...tplModal, title: e.target.value })}
+                    placeholder="e.g. Executive Partner Annual Review"
+                    className="w-full px-3 py-2 border border-slate-300 rounded"
+                  />
+                </div>
+              </div>
               <div>
-                <label className="block font-medium text-slate-600 mb-1">Template Title</label>
-                <input
-                  required
-                  value={tplModal.title}
-                  onChange={(e) => setTplModal({ ...tplModal, title: e.target.value })}
-                  placeholder="e.g. Executive Partner Annual Review"
-                  className="w-full px-3 py-2 border border-slate-300 rounded"
+                <label className="block font-medium text-slate-600 mb-1">Description / Purpose</label>
+                <textarea
+                  rows={2}
+                  value={tplModal.description || ''}
+                  onChange={(e) => setTplModal({ ...tplModal, description: e.target.value })}
+                  placeholder="Summary of evaluation cycle and policy objectives"
+                  className="w-full px-3 py-2 border border-slate-300 rounded text-xs"
                 />
               </div>
               <div>

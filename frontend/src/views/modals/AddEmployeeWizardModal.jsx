@@ -112,7 +112,7 @@ export default function AddEmployeeWizardModal({
               <UserPlus size={18} className="text-white" />
             </div>
             <div>
-              <h3 className="text-sm font-bold">Add Employee Wizard</h3>
+              <h3 className="text-ui-card">Add Employee Wizard</h3>
               <p className="text-[11px] text-slate-300">4-Step Employee Onboarding & Provisioning</p>
             </div>
           </div>
@@ -134,7 +134,7 @@ export default function AddEmployeeWizardModal({
               return (
                 <div key={s.num} className="flex items-center gap-2">
                   <div
-                    className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
+                    className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors ${
                       isPast
                         ? 'bg-emerald-500 text-white'
                         : isCurr
@@ -156,14 +156,14 @@ export default function AddEmployeeWizardModal({
         </div>
 
         {/* Form Body */}
-        <div className="flex-1 overflow-y-auto p-6 text-xs text-slate-700 space-y-4">
+        <div className="flex-1 overflow-y-auto p-6 text-[13px] text-slate-700 space-y-4">
           {/* STEP 1: Selection & Quota */}
           {step === 1 && (
             <div className="space-y-4 animate-fadeIn">
               <div className="p-4 bg-blue-50/60 border border-blue-200 rounded-lg">
                 <div className="flex items-center justify-between mb-2">
                   <span className="font-semibold text-slate-800">Enterprise License Allocation</span>
-                  <span className="font-bold text-[#0088ff]">
+                  <span className="font-semibold text-[#0088ff]">
                     {employees.length} of 50 Licenses Allocated ({50 - employees.length} Available)
                   </span>
                 </div>
@@ -184,14 +184,14 @@ export default function AddEmployeeWizardModal({
                     {
                       id: 'MICROSOFT_365',
                       title: 'Microsoft 365 / Entra ID Integration (Recommended)',
-                      desc: 'Auto-provisions SharePoint dual-write vault, Outlook Shared Calendar, and link-only notifications.',
-                      badge: 'Native Dual-Write',
+                      desc: 'Provisions document folder sync, Outlook calendar sync, and portal notifications.',
+                      badge: 'M365 Sync',
                     },
                     {
                       id: 'DIRECT_INVITE',
                       title: 'Direct Platform Invitation',
-                      desc: 'Generates secure temporary password and sends an automated invite link to the employee.',
-                      badge: 'Zero-Trust',
+                      desc: 'Generates a temporary password and sends an invite link to the employee.',
+                      badge: 'Email Invite',
                     },
                     {
                       id: 'GOOGLE_WORKSPACE',
@@ -221,8 +221,8 @@ export default function AddEmployeeWizardModal({
                         />
                         <div className="flex-1">
                           <div className="flex items-center justify-between">
-                            <span className="font-bold text-slate-900">{mode.title}</span>
-                            <span className="px-2 py-0.5 bg-blue-100 text-[#0088ff] rounded text-[10px] font-semibold">
+                            <span className="font-semibold text-slate-900">{mode.title}</span>
+                            <span className="px-2 py-0.5 bg-blue-100 text-[#0088ff] rounded text-[11px] font-semibold">
                               {mode.badge}
                             </span>
                           </div>
@@ -453,7 +453,7 @@ export default function AddEmployeeWizardModal({
           {step === 4 && (
             <div className="space-y-4 animate-fadeIn">
               <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
-                <h4 className="font-bold text-slate-800 text-xs mb-2">New Employee Summary Review</h4>
+                <h4 className="font-semibold text-slate-800 text-xs mb-2">New Employee Summary Review</h4>
                 <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-[11px]">
                   <div>
                     <span className="text-slate-400">Full Name:</span>{' '}
@@ -525,9 +525,9 @@ export default function AddEmployeeWizardModal({
                     className="mt-0.5 rounded text-[#0088ff] focus:ring-[#0088ff]"
                   />
                   <div>
-                    <p className="font-semibold text-slate-800">Provision Microsoft 365 Shared Calendar & SharePoint Vault</p>
+                    <p className="font-semibold text-slate-800">Enable Microsoft 365 Calendar &amp; Document Sync</p>
                     <p className="text-[11px] text-slate-500">
-                      Dual-write integration will synchronize leave events and document vaults to SharePoint.
+                      Automatically sync leave events and employee documents with Microsoft 365.
                     </p>
                   </div>
                 </label>

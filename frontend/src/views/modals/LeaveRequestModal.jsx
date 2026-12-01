@@ -226,7 +226,7 @@ export default function LeaveRequestModal({
       <div className="w-full max-w-4xl bg-[#edf1f7] h-full shadow-2xl flex flex-col animate-fadeIn">
         {/* Top Header */}
         <div className="bg-[#f7f9fc] px-6 py-3.5 border-b border-slate-200 flex items-center justify-between">
-          <h2 className="text-[15px] font-semibold text-slate-800">
+          <h2 className="text-ui-card text-slate-800">
             {leaveForm.editingRequestId ? 'Revise & Resubmit Leave Request' : 'Apply Leave'}
           </h2>
           <button
@@ -245,7 +245,7 @@ export default function LeaveRequestModal({
               <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-100">
                 <h3 className="text-sm font-semibold text-slate-800">Leave Details</h3>
                 {selectedLeaveType && (
-                  <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                     <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">
                       {selectedLeaveType.isPaid === false ? 'Unpaid' : 'Paid'}
                     </span>

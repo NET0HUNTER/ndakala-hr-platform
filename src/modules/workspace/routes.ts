@@ -823,6 +823,9 @@ export function createWorkspaceRouter(deps: AppDeps): Router {
     'HOME_TOUR_SEEN',
     'OKR_CONFIG',
     'ONBOARDING_CANDIDATES',
+    'FUNCTION_PERMISSIONS',
+    'RECORD_PERMISSIONS',
+    'AUTOMATION_WORKFLOWS',
   ]);
 
   registerRoute(router, deps, {
@@ -1811,6 +1814,472 @@ export function createWorkspaceRouter(deps: AppDeps): Router {
         outcome: 'SUCCESS',
       });
       return { deleted: true, id: params.id };
+    },
+  });
+
+  // ---- 7E. Pre-Boarding & Onboarding Candidates Catalog ----
+  const CANDIDATES_CODE = 'WS_ONBOARDING_CANDIDATES';
+  const DEFAULT_CANDIDATES = [
+    {
+      id: 'cnd-ndk-001',
+      candidateId: 'CND-2026-0001',
+      firstName: 'Wanjiku',
+      lastName: 'Mutua',
+      email: 'wanjiku.mutua@gmail.com',
+      officialEmail: 'wanjiku.mutua@ndakalaadvisory.co.ke',
+      onboardingStatus: 'In Progress',
+      department: 'Tax & Regulatory Advisory',
+      sourceOfHire: 'Direct',
+      gender: 'Female',
+      maritalStatus: 'Single',
+      aboutMe: 'Corporate tax and transfer pricing specialist with 4 years practice experience',
+      citizenship: 'Kenyan',
+      nickName: 'Shiku',
+      expertise: 'Transfer Pricing & KRA Dispute Resolution',
+      joiningDate: '2026-12-01',
+      tentativeJoiningDate: '2026-12-01',
+      title: 'Senior Tax Associate',
+      location: 'Nairobi',
+      phone: '+254 712 410 101',
+      experience: '4 Years',
+      highestQualification: 'LL.B & CPA(K)',
+      currentSalary: 'KES 210,000',
+      presentAddress: 'Kilimani, Nairobi',
+      permanentAddress: 'Nairobi, Kenya',
+      addedBy: 'HR Lead',
+      addedTime: '2026-11-15 09:30',
+      modifiedBy: 'HR Lead',
+      modifiedTime: '2026-11-20 14:15',
+    },
+    {
+      id: 'cnd-ndk-002',
+      candidateId: 'CND-2026-0002',
+      firstName: 'Brian',
+      lastName: 'Kiprop',
+      email: 'brian.kiprop@outlook.com',
+      officialEmail: 'brian.kiprop@ndakalaadvisory.co.ke',
+      onboardingStatus: 'Offer Accepted',
+      department: 'Audit & Assurance',
+      sourceOfHire: 'Referral',
+      gender: 'Male',
+      maritalStatus: 'Married',
+      aboutMe: 'Statutory audit and IFRS financial reporting reviewer',
+      citizenship: 'Kenyan',
+      nickName: 'Brian',
+      expertise: 'IFRS 9/16 & Statutory Audit',
+      joiningDate: '2026-12-05',
+      tentativeJoiningDate: '2026-12-05',
+      title: 'Audit Associate',
+      location: 'Nairobi',
+      phone: '+254 722 830 204',
+      experience: '3 Years',
+      highestQualification: 'B.Com (Accounting) & CPA(K)',
+      currentSalary: 'KES 175,000',
+      presentAddress: 'Westlands, Nairobi',
+      permanentAddress: 'Eldoret, Kenya',
+      addedBy: 'HR Lead',
+      addedTime: '2026-11-18 11:00',
+      modifiedBy: 'HR Lead',
+      modifiedTime: '2026-11-22 10:00',
+    },
+    {
+      id: 'cnd-ndk-003',
+      candidateId: 'CND-2026-0003',
+      firstName: 'Neema',
+      lastName: 'Barasa',
+      email: 'neema.barasa@gmail.com',
+      officialEmail: 'neema.barasa@ndakalaadvisory.co.ke',
+      onboardingStatus: 'Offer Sent',
+      department: 'Corporate Finance & Transaction Services',
+      sourceOfHire: 'LinkedIn',
+      gender: 'Female',
+      maritalStatus: 'Single',
+      aboutMe: 'M&A financial due diligence and valuation analyst',
+      citizenship: 'Kenyan',
+      nickName: 'Neema',
+      expertise: 'Financial Modelling & Deal Advisory',
+      joiningDate: '2026-12-10',
+      tentativeJoiningDate: '2026-12-10',
+      title: 'Transaction Services Analyst',
+      location: 'Nairobi',
+      phone: '+254 733 590 318',
+      experience: '3 Years',
+      highestQualification: 'MSc Finance / CFA Level II',
+      currentSalary: 'KES 195,000',
+      presentAddress: 'Lavington, Nairobi',
+      permanentAddress: 'Nairobi, Kenya',
+      addedBy: 'Managing Partner',
+      addedTime: '2026-11-20 15:20',
+      modifiedBy: 'Managing Partner',
+      modifiedTime: '2026-11-24 16:45',
+    },
+  ];
+
+  async function loadOrSeedCandidates(actorId: string, actorEmail: string) {
+    const stored = await readCollection<any>(CANDIDATES_CODE);
+    const cleaned = stored.filter((c: any) => {
+      const email = String(c?.email || '').toLowerCase();
+      const officialEmail = String(c?.officialEmail || '').toLowerCase();
+      return !email.includes('@zylker.com') && !officialEmail.includes('@zylker.com') && !email.includes('@example.com');
+    });
+    if (cleaned.length === 0) {
+      await writeCollection(CANDIDATES_CODE, 'Onboarding Candidates Pre-Boarding Catalog', DEFAULT_CANDIDATES, actorId, actorEmail);
+      return DEFAULT_CANDIDATES;
+    }
+    if (cleaned.length !== stored.length) {
+      const existingIds = new Set(cleaned.map((c: any) => c.id));
+      const merged = [...cleaned, ...DEFAULT_CANDIDATES.filter((d) => !existingIds.has(d.id))];
+      await writeCollection(CANDIDATES_CODE, 'Onboarding Candidates Pre-Boarding Catalog', merged, actorId, actorEmail);
+      return merged;
+    }
+    return cleaned;
+  }
+
+  registerRoute(router, deps, {
+    method: 'get',
+    path: '/onboarding/candidates',
+    auth: 'session',
+    handler: async ({ auth }) => {
+      const items = await loadOrSeedCandidates(auth.userId, auth.email);
+      if (isHrOrAdmin(auth.roles, auth.permissions) || auth.roles.includes('line_manager')) {
+        return { items };
+      }
+      // Basic employees only see candidate record matching their own email if any
+      const myEmail = (auth.email || '').toLowerCase();
+      return {
+        items: items.filter(
+          (c: any) =>
+            (c.email || '').toLowerCase() === myEmail ||
+            (c.officialEmail || '').toLowerCase() === myEmail
+        ),
+      };
+    },
+  });
+
+  registerRoute(router, deps, {
+    method: 'post',
+    path: '/onboarding/candidates',
+    auth: 'session',
+    body: z.object({
+      firstName: z.string().min(2).max(80),
+      lastName: z.string().min(2).max(80),
+      email: z.string().email(),
+      officialEmail: z.string().email().optional().or(z.literal('')),
+      phone: z.string().min(6).max(30).optional(),
+      department: z.string().optional(),
+      title: z.string().optional(),
+      location: z.string().optional(),
+      sourceOfHire: z.string().optional(),
+      onboardingStatus: z.string().optional(),
+      joiningDate: z.string().optional(),
+      tentativeJoiningDate: z.string().optional(),
+      gender: z.string().optional(),
+      maritalStatus: z.string().optional(),
+      citizenship: z.string().optional(),
+      nickName: z.string().optional(),
+      expertise: z.string().optional(),
+      aboutMe: z.string().optional(),
+      experience: z.string().optional(),
+      highestQualification: z.string().optional(),
+      currentSalary: z.string().optional(),
+      presentAddress: z.string().optional(),
+      permanentAddress: z.string().optional(),
+      additionalInfo: z.string().optional(),
+      educationRows: z.array(z.any()).optional(),
+      experienceRows: z.array(z.any()).optional(),
+      dependentRows: z.array(z.any()).optional(),
+    }),
+    successStatus: 201,
+    handler: async ({ auth, body, req }) => {
+      if (!isHrOrAdmin(auth.roles, auth.permissions)) {
+        throw forbidden('Only HR or Admin roles can add pre-boarding candidates.');
+      }
+      const items = await loadOrSeedCandidates(auth.userId, auth.email);
+      const nextNum = items.length + 1;
+      const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
+      const created = {
+        id: `cnd-ndk-${Date.now().toString(36)}`,
+        candidateId: `CND-2026-${String(nextNum).padStart(4, '0')}`,
+        firstName: body.firstName.trim(),
+        lastName: body.lastName.trim(),
+        email: body.email.trim(),
+        officialEmail: (body.officialEmail || body.email).trim(),
+        phone: body.phone || '+254 700 000 000',
+        department: body.department || 'Tax & Regulatory Advisory',
+        title: body.title || 'Advisory Associate',
+        location: body.location || 'Nairobi',
+        sourceOfHire: body.sourceOfHire || 'Direct',
+        onboardingStatus: body.onboardingStatus || 'Offer Sent',
+        joiningDate: body.joiningDate || '2026-12-01',
+        tentativeJoiningDate: body.tentativeJoiningDate || body.joiningDate || '2026-12-01',
+        gender: body.gender || 'Not Specified',
+        maritalStatus: body.maritalStatus || 'Single',
+        citizenship: body.citizenship || 'Kenyan',
+        nickName: body.nickName || body.firstName.trim(),
+        expertise: body.expertise || '',
+        aboutMe: body.aboutMe || '',
+        experience: body.experience || '',
+        highestQualification: body.highestQualification || 'BSc',
+        currentSalary: body.currentSalary || '',
+        presentAddress: body.presentAddress || 'Nairobi, Kenya',
+        permanentAddress: body.permanentAddress || 'Nairobi, Kenya',
+        additionalInfo: body.additionalInfo || '',
+        educationRows: body.educationRows || [],
+        experienceRows: body.experienceRows || [],
+        dependentRows: body.dependentRows || [],
+        addedBy: auth.email,
+        addedTime: nowStr,
+        modifiedBy: auth.email,
+        modifiedTime: nowStr,
+      };
+      await writeCollection(CANDIDATES_CODE, 'Onboarding Candidates Pre-Boarding Catalog', [created, ...items], auth.userId, auth.email);
+      await writeAudit(deps.prisma, auditCtx(auth, req), {
+        action: 'ONBOARDING_CANDIDATE_CREATED',
+        targetType: 'OnboardingCandidate',
+        targetId: created.id,
+        outcome: 'SUCCESS',
+        after: { candidateId: created.candidateId, email: created.email, status: created.onboardingStatus },
+      });
+      return created;
+    },
+  });
+
+  registerRoute(router, deps, {
+    method: 'patch',
+    path: '/onboarding/candidates/:id',
+    auth: 'session',
+    params: z.object({ id: z.string().min(2) }),
+    body: z.record(z.any()),
+    handler: async ({ auth, params, body, req }) => {
+      if (!isHrOrAdmin(auth.roles, auth.permissions)) {
+        throw forbidden('Only HR or Admin roles can update pre-boarding candidates.');
+      }
+      const items = await loadOrSeedCandidates(auth.userId, auth.email);
+      const idx = items.findIndex((c: any) => c.id === params.id || c.candidateId === params.id);
+      if (idx === -1) throw notFound('OnboardingCandidate', params.id);
+      const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
+      const updated = {
+        ...items[idx],
+        ...body,
+        id: items[idx].id,
+        candidateId: items[idx].candidateId,
+        modifiedBy: auth.email,
+        modifiedTime: nowStr,
+      };
+      items[idx] = updated;
+      await writeCollection(CANDIDATES_CODE, 'Onboarding Candidates Pre-Boarding Catalog', items, auth.userId, auth.email);
+      await writeAudit(deps.prisma, auditCtx(auth, req), {
+        action: 'ONBOARDING_CANDIDATE_UPDATED',
+        targetType: 'OnboardingCandidate',
+        targetId: updated.id,
+        outcome: 'SUCCESS',
+      });
+      return updated;
+    },
+  });
+
+  registerRoute(router, deps, {
+    method: 'delete',
+    path: '/onboarding/candidates/:id',
+    auth: 'session',
+    params: z.object({ id: z.string().min(2) }),
+    handler: async ({ auth, params, req }) => {
+      if (!isHrOrAdmin(auth.roles, auth.permissions)) {
+        throw forbidden('Only HR or Admin roles can delete pre-boarding candidates.');
+      }
+      const items = await loadOrSeedCandidates(auth.userId, auth.email);
+      const target = items.find((c: any) => c.id === params.id || c.candidateId === params.id);
+      if (!target) throw notFound('OnboardingCandidate', params.id);
+      const filtered = items.filter((c: any) => c.id !== target.id);
+      await writeCollection(CANDIDATES_CODE, 'Onboarding Candidates Pre-Boarding Catalog', filtered, auth.userId, auth.email);
+      await writeAudit(deps.prisma, auditCtx(auth, req), {
+        action: 'ONBOARDING_CANDIDATE_DELETED',
+        targetType: 'OnboardingCandidate',
+        targetId: target.id,
+        outcome: 'SUCCESS',
+      });
+      return { deleted: true, id: target.id };
+    },
+  });
+
+  // ---- 7F. Settings Automation Workflows Catalog (PostgreSQL Persisted) ----
+  const AUTOMATION_WORKFLOWS_CODE = 'WS_AUTOMATION_WORKFLOWS';
+  const DEFAULT_AUTOMATION_WORKFLOWS = [
+    {
+      id: 'wf-leave-calendar',
+      name: 'Leave Approved → Sync Shared Calendar',
+      module: 'Leave Tracker',
+      trigger: 'On Approval',
+      action: 'Create Calendar Event & Portal Notification',
+      enabled: true,
+      createdAt: '2026-01-10',
+    },
+    {
+      id: 'wf-new-hire-folder',
+      name: 'New Employee Created → Provision Employee Folder',
+      module: 'Employee Information',
+      trigger: 'On Create',
+      action: 'Provision Employee Document Folder & Onboarding Tasks',
+      enabled: true,
+      createdAt: '2026-01-12',
+    },
+    {
+      id: 'wf-probation-reminder',
+      name: 'Probation 14-Day Expiry Alert',
+      module: 'Onboarding',
+      trigger: 'Date-Based (14 days prior)',
+      action: 'Notify Line Manager & HR for Confirmation Review',
+      enabled: true,
+      createdAt: '2026-01-15',
+    },
+    {
+      id: 'wf-payslip-published',
+      name: 'Payslip Published → Portal Link Notification',
+      module: 'Compensation',
+      trigger: 'On Payroll Approval',
+      action: 'Send Authenticated Portal Link Alert',
+      enabled: true,
+      createdAt: '2026-01-18',
+    },
+  ];
+
+  async function loadOrSeedWorkflows(actorId: string, actorEmail: string) {
+    const stored = await readCollection<any>(AUTOMATION_WORKFLOWS_CODE);
+    if (stored.length > 0) return stored;
+    await writeCollection(
+      AUTOMATION_WORKFLOWS_CODE,
+      'Settings Automation Workflows',
+      DEFAULT_AUTOMATION_WORKFLOWS,
+      actorId,
+      actorEmail,
+    );
+    return DEFAULT_AUTOMATION_WORKFLOWS;
+  }
+
+  registerRoute(router, deps, {
+    method: 'get',
+    path: '/settings/workflows',
+    auth: 'session',
+    handler: async ({ auth }) => {
+      if (!isHrOrAdmin(auth.roles, auth.permissions)) {
+        throw forbidden('Only HR or Admin roles can view automation workflows.');
+      }
+      const items = await loadOrSeedWorkflows(auth.userId, auth.email);
+      return { items };
+    },
+  });
+
+  registerRoute(router, deps, {
+    method: 'post',
+    path: '/settings/workflows',
+    auth: 'session',
+    body: z.object({
+      name: z.string().min(2).max(160),
+      module: z.string().min(2).max(80),
+      trigger: z.string().min(2).max(80),
+      action: z.string().min(2).max(300),
+      enabled: z.boolean().default(true),
+    }),
+    successStatus: 201,
+    handler: async ({ auth, body, req }) => {
+      if (!isHrOrAdmin(auth.roles, auth.permissions)) {
+        throw forbidden('Only HR or Admin roles can create automation workflows.');
+      }
+      const items = await loadOrSeedWorkflows(auth.userId, auth.email);
+      const created = {
+        id: `wf-${Date.now().toString(36)}`,
+        name: body.name.trim(),
+        module: body.module.trim(),
+        trigger: body.trigger.trim(),
+        action: body.action.trim(),
+        enabled: body.enabled,
+        createdAt: new Date().toISOString().slice(0, 10),
+        createdBy: auth.email,
+      };
+      await writeCollection(
+        AUTOMATION_WORKFLOWS_CODE,
+        'Settings Automation Workflows',
+        [created, ...items],
+        auth.userId,
+        auth.email,
+      );
+      await writeAudit(deps.prisma, auditCtx(auth, req), {
+        action: 'SETTINGS_WORKFLOW_CREATED',
+        targetType: 'AutomationWorkflow',
+        targetId: created.id,
+        outcome: 'SUCCESS',
+        after: { name: created.name, module: created.module, trigger: created.trigger },
+      });
+      return created;
+    },
+  });
+
+  registerRoute(router, deps, {
+    method: 'patch',
+    path: '/settings/workflows/:id',
+    auth: 'session',
+    params: z.object({ id: z.string().min(2) }),
+    body: z.object({
+      name: z.string().min(2).max(160).optional(),
+      module: z.string().min(2).max(80).optional(),
+      trigger: z.string().min(2).max(80).optional(),
+      action: z.string().min(2).max(300).optional(),
+      enabled: z.boolean().optional(),
+    }),
+    handler: async ({ auth, params, body, req }) => {
+      if (!isHrOrAdmin(auth.roles, auth.permissions)) {
+        throw forbidden('Only HR or Admin roles can update automation workflows.');
+      }
+      const items = await loadOrSeedWorkflows(auth.userId, auth.email);
+      const idx = items.findIndex((w: any) => w.id === params.id);
+      if (idx === -1) throw notFound('AutomationWorkflow', params.id);
+      const updated = { ...items[idx], ...body, updatedAt: new Date().toISOString().slice(0, 10) };
+      items[idx] = updated;
+      await writeCollection(
+        AUTOMATION_WORKFLOWS_CODE,
+        'Settings Automation Workflows',
+        items,
+        auth.userId,
+        auth.email,
+      );
+      await writeAudit(deps.prisma, auditCtx(auth, req), {
+        action: 'SETTINGS_WORKFLOW_UPDATED',
+        targetType: 'AutomationWorkflow',
+        targetId: updated.id,
+        outcome: 'SUCCESS',
+        after: { enabled: updated.enabled },
+      });
+      return updated;
+    },
+  });
+
+  registerRoute(router, deps, {
+    method: 'delete',
+    path: '/settings/workflows/:id',
+    auth: 'session',
+    params: z.object({ id: z.string().min(2) }),
+    handler: async ({ auth, params, req }) => {
+      if (!isHrOrAdmin(auth.roles, auth.permissions)) {
+        throw forbidden('Only HR or Admin roles can delete automation workflows.');
+      }
+      const items = await loadOrSeedWorkflows(auth.userId, auth.email);
+      const target = items.find((w: any) => w.id === params.id);
+      if (!target) throw notFound('AutomationWorkflow', params.id);
+      const filtered = items.filter((w: any) => w.id !== params.id);
+      await writeCollection(
+        AUTOMATION_WORKFLOWS_CODE,
+        'Settings Automation Workflows',
+        filtered,
+        auth.userId,
+        auth.email,
+      );
+      await writeAudit(deps.prisma, auditCtx(auth, req), {
+        action: 'SETTINGS_WORKFLOW_DELETED',
+        targetType: 'AutomationWorkflow',
+        targetId: target.id,
+        outcome: 'SUCCESS',
+      });
+      return { deleted: true, id: target.id };
     },
   });
 

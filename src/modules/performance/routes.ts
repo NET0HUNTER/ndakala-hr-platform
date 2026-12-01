@@ -3,12 +3,14 @@ import { z } from 'zod';
 import { registerRoute } from '../../core/http/route.js';
 import type { AppDeps } from '../../core/http/context.js';
 import { PerformanceService } from './service.js';
+import { ScorecardService } from './scorecardService.js';
 import { auditCtx } from '../employees/util.js';
 import { forbidden, notFound } from '../../core/errors/errors.js';
 
 export function createPerformanceRouter(deps: AppDeps): Router {
   const router = Router();
   const service = new PerformanceService(deps.prisma);
+  const scorecardService = new ScorecardService(deps.prisma);
 
   // 1. Rating Scales Reference Data
   registerRoute(router, deps, {
@@ -662,6 +664,257 @@ export function createPerformanceRouter(deps: AppDeps): Router {
     auth: 'session',
     handler: async ({ auth }) => {
       return service.listPips(auth.userId, auth.roles);
+    },
+  });
+
+  // =========================================================================
+  // 22. CONFIGURABLE 360-DEGREE NON-FINANCIAL SCORECARDS & TEAM MATRIX
+  // =========================================================================
+
+  const kpiItemSchema = z.object({
+    title: z.string().min(2),
+    description: z.string().optional(),
+    maxPoints: z.number().positive(),
+    requiresEvidence: z.boolean().optional(),
+    applicableRoles: z.array(z.string()).optional(),
+  });
+
+  const matrixMetricSchema = z.object({
+    title: z.string().min(2),
+    description: z.string().optional(),
+    maxScore: z.number().positive(),
+    applicableDirections: z.array(z.string()).optional(),
+  });
+
+  registerRoute(router, deps, {
+    method: 'get',
+    path: '/performance/scorecards/templates',
+    auth: 'session',
+    query: z.object({ departmentId: z.string().optional() }).optional(),
+    handler: async ({ query }) => {
+      return scorecardService.listTemplates(query?.departmentId);
+    },
+  });
+
+  registerRoute(router, deps, {
+    method: 'post',
+    path: '/performance/scorecards/templates',
+    auth: { permission: 'performance.cycle.manage' },
+    body: z.object({
+      code: z.string().min(3),
+      title: z.string().min(3),
+      description: z.string().optional(),
+      departmentId: z.string().nullable().optional(),
+      cycleType: z.string().optional(),
+      matrixScaleMax: z.number().positive().optional(),
+      anonymityMode: z.enum(['ANONYMOUS_AGGREGATED', 'HR_RESTRICTED', 'OPEN']).optional(),
+      minRatersForDisplay: z.number().int().min(1).max(10).optional(),
+      directionWeights: z.record(z.number().min(0).max(100)).optional(),
+      ratingBandMapping: z.array(z.object({ minPct: z.number(), ratingCode: z.number().int().min(1).max(6) })).optional(),
+      managerlessFallbackRole: z.string().optional(),
+      kpis: z.array(kpiItemSchema).min(1),
+      metrics: z.array(matrixMetricSchema).min(1),
+    }),
+    successStatus: 201,
+    handler: async ({ body, auth, req }) => {
+      return scorecardService.createTemplate({
+        ...body,
+        createdById: auth.userId,
+        auditCtx: auditCtx(auth, req),
+      });
+    },
+  });
+
+  registerRoute(router, deps, {
+    method: 'put',
+    path: '/performance/scorecards/templates/:id',
+    auth: { permission: 'performance.cycle.manage' },
+    params: z.object({ id: z.string() }),
+    body: z.object({
+      title: z.string().min(3).optional(),
+      description: z.string().optional(),
+      departmentId: z.string().nullable().optional(),
+      cycleType: z.string().optional(),
+      matrixScaleMax: z.number().positive().optional(),
+      anonymityMode: z.enum(['ANONYMOUS_AGGREGATED', 'HR_RESTRICTED', 'OPEN']).optional(),
+      minRatersForDisplay: z.number().int().min(1).max(10).optional(),
+      directionWeights: z.record(z.number().min(0).max(100)).optional(),
+      ratingBandMapping: z.array(z.object({ minPct: z.number(), ratingCode: z.number().int().min(1).max(6) })).optional(),
+      managerlessFallbackRole: z.string().optional(),
+      kpis: z.array(kpiItemSchema).min(1).optional(),
+      metrics: z.array(matrixMetricSchema).min(1).optional(),
+    }),
+    handler: async ({ params, body, auth, req }) => {
+      return scorecardService.updateTemplate(params.id, {
+        ...body,
+        auditCtx: auditCtx(auth, req),
+      });
+    },
+  });
+
+  registerRoute(router, deps, {
+    method: 'post',
+    path: '/performance/scorecards/templates/:id/clone',
+    auth: { permission: 'performance.cycle.manage' },
+    params: z.object({ id: z.string() }),
+    body: z.object({
+      code: z.string().min(3),
+      title: z.string().min(3),
+      departmentId: z.string().nullable().optional(),
+    }),
+    successStatus: 201,
+    handler: async ({ params, body, auth, req }) => {
+      return scorecardService.cloneTemplate(params.id, {
+        ...body,
+        userId: auth.userId,
+        auditCtx: auditCtx(auth, req),
+      });
+    },
+  });
+
+  registerRoute(router, deps, {
+    method: 'post',
+    path: '/performance/scorecards/cycles/:cycleId/launch',
+    auth: { permission: 'performance.cycle.manage' },
+    params: z.object({ cycleId: z.string() }),
+    body: z.object({
+      templateId: z.string(),
+      reviewPeriodLabel: z.string().min(3),
+      departmentId: z.string().optional(),
+      employeeIds: z.array(z.string()).optional(),
+      includeCrossFunctionalPairs: z
+        .array(z.object({ evaluatorEmployeeId: z.string(), subjectEmployeeId: z.string() }))
+        .optional(),
+    }),
+    successStatus: 201,
+    handler: async ({ params, body, auth, req }) => {
+      return scorecardService.launchScorecardCycle({
+        cycleId: params.cycleId,
+        ...body,
+        actorUserId: auth.userId,
+        auditCtx: auditCtx(auth, req),
+      });
+    },
+  });
+
+  registerRoute(router, deps, {
+    method: 'get',
+    path: '/performance/scorecards/my',
+    auth: 'session',
+    query: z.object({ cycleId: z.string().optional() }).optional(),
+    handler: async ({ auth, query }) => {
+      return scorecardService.getMyScorecardWorkspace(auth.userId, query?.cycleId);
+    },
+  });
+
+  registerRoute(router, deps, {
+    method: 'get',
+    path: '/performance/scorecards/submissions',
+    auth: 'session',
+    query: z.object({ cycleId: z.string().optional(), departmentId: z.string().optional() }).optional(),
+    handler: async ({ auth, query }) => {
+      return scorecardService.listSubmissions({
+        cycleId: query?.cycleId,
+        departmentId: query?.departmentId,
+        actorUserId: auth.userId,
+        actorRoles: auth.roles,
+      });
+    },
+  });
+
+  registerRoute(router, deps, {
+    method: 'put',
+    path: '/performance/scorecards/submissions/:id',
+    auth: 'session',
+    params: z.object({ id: z.string() }),
+    body: z.object({
+      submit: z.boolean().default(false),
+      strengths: z.string().optional(),
+      improvementAreas: z.string().optional(),
+      responses: z.array(
+        z.object({
+          kpiItemId: z.string(),
+          selfScore: z.number().min(0),
+          evidenceNotes: z.string().optional(),
+        })
+      ),
+    }),
+    handler: async ({ params, body, auth, req }) => {
+      return scorecardService.saveOrSubmitFormA({
+        submissionId: params.id,
+        userId: auth.userId,
+        ...body,
+        auditCtx: auditCtx(auth, req),
+      });
+    },
+  });
+
+  registerRoute(router, deps, {
+    method: 'post',
+    path: '/performance/scorecards/matrix/submit',
+    auth: 'session',
+    body: z.object({
+      templateId: z.string(),
+      cycleId: z.string(),
+      entries: z.array(
+        z.object({
+          assignmentId: z.string(),
+          overallComment: z.string().optional(),
+          scores: z.array(
+            z.object({
+              metricId: z.string(),
+              score: z.number().min(0),
+              comment: z.string().optional(),
+            })
+          ),
+        })
+      ),
+    }),
+    handler: async ({ body, auth, req }) => {
+      return scorecardService.submitMatrixGrid({
+        userId: auth.userId,
+        ...body,
+        auditCtx: auditCtx(auth, req),
+      });
+    },
+  });
+
+  registerRoute(router, deps, {
+    method: 'get',
+    path: '/performance/scorecards/submissions/:id/summary',
+    auth: 'session',
+    params: z.object({ id: z.string() }),
+    handler: async ({ params, auth }) => {
+      return scorecardService.getScorecardSummaryPacket(params.id, auth.userId, auth.roles);
+    },
+  });
+
+  registerRoute(router, deps, {
+    method: 'post',
+    path: '/performance/scorecards/submissions/:id/review',
+    auth: { permission: 'appraisal.manage_team' },
+    params: z.object({ id: z.string() }),
+    body: z.object({
+      managerScores: z
+        .array(
+          z.object({
+            kpiItemId: z.string(),
+            managerScore: z.number().min(0),
+            managerRemarks: z.string().optional(),
+          })
+        )
+        .optional(),
+      reviewerRemarks: z.string().optional(),
+      status: z.enum(['CALIBRATED', 'APPROVED']).default('APPROVED'),
+    }),
+    handler: async ({ params, body, auth, req }) => {
+      return scorecardService.reviewAndApproveSubmission({
+        submissionId: params.id,
+        actorUserId: auth.userId,
+        actorRoles: auth.roles,
+        ...body,
+        auditCtx: auditCtx(auth, req),
+      });
     },
   });
 

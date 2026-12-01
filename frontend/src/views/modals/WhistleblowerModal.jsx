@@ -75,7 +75,7 @@ export function WhistleblowerModal({
               <Shield size={18} />
             </div>
             <div>
-              <h3 className="font-bold text-sm">Ethics & Whistleblower Portal</h3>
+              <h3 className="font-semibold text-sm">Ethics & Whistleblower Portal</h3>
               <p className="text-[11px] text-slate-400">Confidential disclosure intake & status tracking</p>
             </div>
           </div>
@@ -112,7 +112,7 @@ export function WhistleblowerModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-6 text-xs">
+        <div className="flex-1 overflow-y-auto p-6 text-[13px]">
           {tab === 'submit' ? (
             submissionResult ? (
               <div className="space-y-4 text-center py-6">
@@ -120,15 +120,15 @@ export function WhistleblowerModal({
                   <CheckCircle size={28} />
                 </div>
                 <div>
-                  <h4 className="text-sm font-bold text-slate-900">Disclosure Submitted</h4>
+                  <h4 className="text-sm font-semibold text-slate-900">Disclosure Submitted</h4>
                   <p className="text-slate-500 mt-1">Your report has been logged with the Whistleblowing Committee.</p>
                 </div>
 
                 <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-left space-y-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
                     Case Tracking Token
                   </span>
-                  <div className="font-mono text-sm font-bold text-[#4271b8] bg-white p-2.5 rounded-lg border border-slate-300 break-all select-all">
+                  <div className="font-mono text-sm font-semibold text-[#4271b8] bg-white p-2.5 rounded-lg border border-slate-300 break-all select-all">
                     {submissionResult.trackingToken || submissionResult.caseNumber}
                   </div>
                   <p className="text-[11px] text-amber-800 bg-amber-50 p-2 rounded border border-amber-200">
@@ -259,10 +259,10 @@ export function WhistleblowerModal({
               {trackingResult && (
                 <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
                   <div className="flex justify-between items-center pb-2 border-b border-slate-200">
-                    <span className="font-bold text-slate-900 text-sm">
+                    <span className="font-semibold text-slate-900 text-sm">
                       Case #{trackingResult.caseNumber || trackingResult.report?.reportNumber || 'WB-CASE'}
                     </span>
-                    <span className="px-2 py-0.5 bg-blue-100 text-[#4271b8] font-bold text-[10px] rounded-full uppercase">
+                    <span className="px-2 py-0.5 bg-blue-100 text-[#4271b8] font-semibold text-[11px] rounded-full uppercase">
                       {trackingResult.status || trackingResult.report?.status || 'RECEIVED'}
                     </span>
                   </div>

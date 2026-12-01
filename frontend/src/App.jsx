@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
 import Toast from './components/Toast';
 import LoginView from './views/LoginView';
 import MyWorkspaceView from './views/MyWorkspaceView';
+import LeaveTrackerView from './views/LeaveTrackerView';
 import TaskInboxView from './views/TaskInboxView';
 import WorkforceDirectoryView from './views/WorkforceDirectoryView';
 import PayrollView from './views/PayrollView';
@@ -21,15 +22,26 @@ import LeaveRequestModal, {
 import UnexpectedAbsenceModal from './views/modals/UnexpectedAbsenceModal';
 import WhistleblowerModal from './views/modals/WhistleblowerModal';
 import PayslipModal from './views/modals/PayslipModal';
-import { apiGet, apiPost, apiPatch, apiDownload, unwrapList, setCsrfToken, setAuthToken } from './utils/api';
+import { apiGet, apiPost, apiPatch, apiPut, apiDelete, apiRequest, apiDownload, unwrapList, setCsrfToken, setAuthToken } from './utils/api';
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState(null);
+  const currentUserRef = useRef(null);
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
   const [authChecking, setAuthChecking] = useState(true);
 
   const [activeTab, setActiveTab] = useState('workspace');
   const [topContextTab, setTopContextTab] = useState('myspace');
   const [subViewHint, setSubViewHint] = useState(null);
+  const deepLinkAppliedRef = useRef(false);
+
+  useEffect(() => {
+    if (activeTab === 'admin' && currentUser && !currentUser.permissions?.includes('documents.view')) {
+      setActiveTab('workspace');
+    }
+  }, [activeTab, currentUser]);
 
   const [toast, setToast] = useState(null);
   const [loginEmail, setLoginEmail] = useState('');
@@ -39,6 +51,7 @@ export default function App() {
 
   // Domain Data State
   const [employees, setEmployees] = useState([]);
+  const [leaveTypes, setLeaveTypes] = useState([]);
   const [leaveBalances, setLeaveBalances] = useState([]);
   const [leaveRequests, setLeaveRequests] = useState([]);
   const [leaveLedger, setLeaveLedger] = useState([]);
@@ -102,6 +115,10 @@ export default function App() {
   }, []);
 
   const handleSelectModule = (nextTab, nextTopTab = null, nextSubView = null) => {
+    if (nextTab === 'admin' && !currentUser?.permissions?.includes('documents.view')) {
+      showToast('Access to Files requires documents.view permission.', 'error');
+      return;
+    }
     const normalizedTab = nextTab === 'leave' ? 'inbox' : nextTab;
     setActiveTab(normalizedTab);
     setSubViewHint(nextSubView || null);
@@ -127,15 +144,105 @@ export default function App() {
     if (resolvedTop) {
       setTopContextTab(resolvedTop);
     }
+    if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+      window.history.replaceState({}, '', '/');
+    }
   };
 
+  const resolveAndNavigateDeepLink = useCallback((rawPath, userObj, loadedLeaveRequests = []) => {
+    if (!rawPath || typeof rawPath !== 'string') return false;
+    const cleanPath = rawPath.split('?')[0].toLowerCase();
+    if (!cleanPath || cleanPath === '/') return false;
+
+    const perms = new Set(userObj?.permissions || []);
+    const isApprover = perms.has('leave.approve') || perms.has('leave.view_team') || perms.has('leave.view_all');
+
+    if (cleanPath.startsWith('/leave-requests') || cleanPath.startsWith('/leave') || cleanPath.startsWith('/absences')) {
+      const parts = cleanPath.split('/').filter(Boolean);
+      const reqId = parts[1];
+      const matchedReq = reqId ? loadedLeaveRequests.find((r) => String(r.id).toLowerCase() === reqId) : null;
+      const isOwnRequest = Boolean(matchedReq && userObj?.employeeId && matchedReq.employeeId === userObj.employeeId);
+      const targetTop = isOwnRequest ? 'mydata' : isApprover ? 'team' : 'mydata';
+      setActiveTab('inbox');
+      setTopContextTab(targetTop);
+      setSubViewHint(null);
+      return true;
+    }
+    if (cleanPath.startsWith('/files')) {
+      setActiveTab('admin');
+      setTopContextTab('files');
+      setSubViewHint('documents');
+      return true;
+    }
+    if (cleanPath.startsWith('/operations/policies') || cleanPath.startsWith('/policies')) {
+      setActiveTab('admin');
+      setTopContextTab('policies');
+      setSubViewHint('policies');
+      return true;
+    }
+    if (cleanPath.startsWith('/probation') || cleanPath.startsWith('/onboarding-tasks')) {
+      setActiveTab('directory');
+      setTopContextTab('onboarding');
+      setSubViewHint(null);
+      return true;
+    }
+    if (cleanPath.startsWith('/employees') || cleanPath.startsWith('/ict-requests') || cleanPath.startsWith('/change-requests')) {
+      setActiveTab('directory');
+      setTopContextTab('employees');
+      setSubViewHint(null);
+      return true;
+    }
+    if (cleanPath.startsWith('/timetracker') || cleanPath.startsWith('/time_logs')) {
+      setActiveTab('timetracker');
+      setTopContextTab('mydata');
+      setSubViewHint(null);
+      return true;
+    }
+    if (cleanPath.startsWith('/payroll') || cleanPath.startsWith('/payslips')) {
+      setActiveTab('payroll');
+      setTopContextTab('compensation');
+      setSubViewHint(null);
+      return true;
+    }
+    if (cleanPath.startsWith('/hrletters')) {
+      setActiveTab('hrletters');
+      setTopContextTab('addressproof');
+      setSubViewHint(null);
+      return true;
+    }
+    if (cleanPath.startsWith('/travel')) {
+      setActiveTab('travel');
+      setTopContextTab('travel');
+      setSubViewHint(null);
+      return true;
+    }
+    if (cleanPath.startsWith('/reports')) {
+      setActiveTab('reports');
+      setTopContextTab('myreports');
+      setSubViewHint(null);
+      return true;
+    }
+    if (cleanPath.startsWith('/settings') || cleanPath.startsWith('/integrations')) {
+      setActiveTab('hardening');
+      setTopContextTab('orgsettings');
+      setSubViewHint(null);
+      return true;
+    }
+    return false;
+  }, []);
+
   const fetchAllData = useCallback(async (userOverride = null) => {
-    const perms = new Set(userOverride?.permissions || []);
-    const canViewEmployees =
-      perms.size === 0 || perms.has('employees.view') || perms.has('employees.view_team');
-    const canViewPayrollRuns = perms.size === 0 || perms.has('payroll.reports.view');
+    const effectiveUser =
+      userOverride && Array.isArray(userOverride.permissions)
+        ? userOverride
+        : currentUserRef.current;
+    const perms = new Set(effectiveUser?.permissions || []);
+    const canViewEmployees = perms.has('employees.view') || perms.has('employees.view_team');
+    const canViewPayrollRuns = perms.has('payroll.reports.view');
+    const canViewAudit = perms.has('audit.view');
     const endpoints = [
-      ...(canViewEmployees ? [['/api/v1/employees?limit=100', setEmployees]] : []),
+      [canViewEmployees ? '/api/v1/employees?limit=100' : '/api/v1/employees/directory?limit=100', setEmployees],
+      ['/api/v1/leave/types', setLeaveTypes],
       ['/api/v1/leave/balances', setLeaveBalances],
       ['/api/v1/leave/requests', setLeaveRequests],
       ['/api/v1/leave/ledger', setLeaveLedger],
@@ -153,7 +260,7 @@ export default function App() {
       ['/api/v1/governance/policies', setPolicies],
       ['/api/v1/governance/training/my-assignments', setTrainings],
       ['/api/v1/er/cases', setErCases],
-      ['/api/v1/audit-logs?limit=100', setAuditLogs],
+      ...(canViewAudit ? [['/api/v1/audit-logs?limit=100', setAuditLogs]] : []),
     ];
 
     const results = await Promise.all(
@@ -181,18 +288,25 @@ export default function App() {
       const matched = empList.find(
         (emp) => emp.workEmail?.toLowerCase() === target.email?.toLowerCase()
       );
-      if (matched) {
-        return {
-          ...target,
-          employeeId: matched.id,
-          fullName: matched.fullName || `${matched.firstName} ${matched.lastName}`,
-        };
+      const enriched = matched
+        ? {
+            ...target,
+            employeeId: matched.id,
+            fullName: matched.fullName || `${matched.firstName} ${matched.lastName}`,
+          }
+        : (() => {
+            const inferredEmpId =
+              target.employeeId || balList[0]?.employeeId || reqList[0]?.employeeId || null;
+            return inferredEmpId ? { ...target, employeeId: inferredEmpId } : target;
+          })();
+
+      if (!deepLinkAppliedRef.current && typeof window !== 'undefined' && window.location.pathname !== '/') {
+        deepLinkAppliedRef.current = true;
+        resolveAndNavigateDeepLink(window.location.pathname, enriched, reqList);
       }
-      const inferredEmpId =
-        target.employeeId || balList[0]?.employeeId || reqList[0]?.employeeId || null;
-      return inferredEmpId ? { ...target, employeeId: inferredEmpId } : target;
+      return enriched;
     });
-  }, []);
+  }, [resolveAndNavigateDeepLink]);
 
   const hydrateSession = useCallback(async () => {
     setAuthChecking(true);
@@ -233,10 +347,7 @@ export default function App() {
       setCsrfToken(null);
       setCurrentUser((prev) => {
         if (prev) {
-          showToast(
-            'Your session expired — please sign in again. Your draft has been saved locally.',
-            'error',
-          );
+          showToast('Your session expired. Please sign in again.', 'error');
         }
         return null;
       });
@@ -301,7 +412,11 @@ export default function App() {
     setLoginError('');
     setEmployees([]);
     setLeaveRequests([]);
-    showToast('Signed out cleanly.');
+    deepLinkAppliedRef.current = false;
+    if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+      window.history.replaceState({}, '', '/');
+    }
+    showToast('Signed out.');
   };
 
   const handleOpenLeaveModal = (prefill = null) => {
@@ -587,7 +702,7 @@ export default function App() {
     try {
       await apiPatch(`/api/v1/notifications/${id}/read`, {});
       setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, readAt: new Date().toISOString() } : n))
+        prev.map((n) => (n.id === id ? { ...n, isRead: true, readAt: n.readAt || new Date().toISOString() } : n))
       );
     } catch (err) {
       showToast(err?.message || 'Failed to mark notification read', 'error');
@@ -595,11 +710,13 @@ export default function App() {
   };
 
   const handleMarkAllNotificationsRead = async () => {
-    const unread = notifications.filter((n) => !n.readAt);
+    const unread = notifications.filter((n) => !n.isRead && !n.readAt);
     await Promise.all(
       unread.map((n) => apiPatch(`/api/v1/notifications/${n.id}/read`, {}).catch(() => null))
     );
-    setNotifications((prev) => prev.map((n) => ({ ...n, readAt: n.readAt || new Date().toISOString() })));
+    setNotifications((prev) =>
+      prev.map((n) => ({ ...n, isRead: true, readAt: n.readAt || new Date().toISOString() }))
+    );
   };
 
   const handleRetryNotification = async (id) => {
@@ -686,7 +803,7 @@ export default function App() {
     <div className="flex h-screen w-screen overflow-hidden bg-[#edf1f7] text-slate-800 antialiased">
       <Toast toast={toast} onClose={() => setToast(null)} />
 
-      <Sidebar activeTab={activeTab} setActiveTab={handleSelectModule} />
+      <Sidebar activeTab={activeTab} setActiveTab={handleSelectModule} currentUser={currentUser} />
 
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         <Header
@@ -699,6 +816,7 @@ export default function App() {
           notifications={notifications}
           onMarkNotificationRead={handleMarkNotificationRead}
           onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+          onNavigateDeepLink={(dl) => resolveAndNavigateDeepLink(dl, currentUser, leaveRequests)}
           onRetryNotification={handleRetryNotification}
           onOpenLeaveModal={handleOpenLeaveModal}
           onOpenAbsenceModal={() => setAbsenceModalOpen(true)}
@@ -756,26 +874,26 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'inbox' && (
-            <TaskInboxView
-              topContextTab={topContextTab}
-              setTopContextTab={setTopContextTab}
+          {(activeTab === 'inbox' || activeTab === 'leave') && (
+            <LeaveTrackerView
               currentUser={currentUser}
+              employees={employees}
+              leaveTypes={leaveTypes}
               leaveBalances={leaveBalances}
               leaveRequests={leaveRequests}
-              leaveLedger={leaveLedger}
               holidays={holidays}
-              absences={absences}
-              tasks={tasks}
-              employees={employees}
-              onOpenLeaveModal={handleOpenLeaveModal}
-              onOpenAbsenceModal={() => setAbsenceModalOpen(true)}
-              onApproveLeave={(id, reason) => handleReviewLeave(id, 'APPROVE', reason)}
-              onRejectLeave={(id, reason) => handleReviewLeave(id, 'REJECT', reason)}
-              onReturnLeave={(id, reason) => handleReviewLeave(id, 'RETURN', reason)}
-              onCreateHoliday={handleCreateHoliday}
-              onRefreshAll={fetchAllData}
+              topContextTab={topContextTab}
+              setTopContextTab={setTopContextTab}
+              apiFetch={async (path, opts = {}) => {
+                try {
+                  const data = await apiRequest(path, opts);
+                  return { ok: true, data, json: async () => data };
+                } catch (err) {
+                  return { ok: false, error: err, json: async () => ({ error: { message: err.message } }), message: err.message };
+                }
+              }}
               onShowToast={showToast}
+              onRefreshAll={fetchAllData}
             />
           )}
 
@@ -953,20 +1071,20 @@ export default function App() {
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">Two-Factor Authentication (TOTP MFA)</h3>
+                <h3 className="text-ui-card text-slate-900">Two-Factor Authentication (TOTP MFA)</h3>
                 <p className="text-[11px] text-slate-500">Status: {currentUser?.mfaEnabled ? 'Enabled' : 'Not Active'}</p>
               </div>
-              <button onClick={() => setMfaModalOpen(false)} className="text-slate-400 hover:text-slate-600 text-xs font-bold">
+              <button onClick={() => setMfaModalOpen(false)} className="text-slate-400 hover:text-slate-600 text-xs font-semibold">
                 Close
               </button>
             </div>
             {mfaSetupData ? (
-              <form onSubmit={handleActivateMfa} className="space-y-3 text-xs">
+              <form onSubmit={handleActivateMfa} className="space-y-3 text-[13px]">
                 <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-1">
-                  <div className="text-[10px] font-bold uppercase text-slate-400">Authenticator Secret</div>
-                  <div className="font-mono font-bold text-slate-800 break-all">{mfaSetupData.secret}</div>
+                  <div className="text-[11px] font-semibold uppercase text-slate-400">Authenticator Secret</div>
+                  <div className="font-mono font-semibold text-slate-800 break-all">{mfaSetupData.secret}</div>
                   {mfaSetupData.otpauthUrl && (
-                    <div className="text-[10px] text-slate-500 break-all mt-1">{mfaSetupData.otpauthUrl}</div>
+                    <div className="text-[11px] text-slate-500 break-all mt-1">{mfaSetupData.otpauthUrl}</div>
                   )}
                 </div>
                 <div>

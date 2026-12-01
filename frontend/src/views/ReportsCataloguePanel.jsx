@@ -83,11 +83,11 @@ export default function ReportsCataloguePanel({ onOpenDomain, onExportDomain, on
   });
 
   return (
-    <div className="space-y-4 text-xs">
+    <div className="space-y-4 text-[13px]">
       {/* Header Banner */}
       <div className="bg-white rounded-md border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+          <h3 className="text-sm font-semibold text-slate-800 flex items-center gap-2">
             <FileText size={16} className="text-[#0088ff]" />
             <span>Standard Enterprise Reports Catalogue ({STANDARD_REPORTS_CATALOGUE.length} Reports)</span>
           </h3>
@@ -136,10 +136,10 @@ export default function ReportsCataloguePanel({ onOpenDomain, onExportDomain, on
             className="bg-white rounded-md border border-slate-200 p-4 hover:border-[#0088ff] transition-colors flex flex-col justify-between gap-3"
           >
             <div>
-              <span className="px-2 py-0.5 rounded bg-blue-50 text-[#0088ff] text-[10px] font-semibold">
+              <span className="px-2 py-0.5 rounded bg-blue-50 text-[#0088ff] text-[11px] font-semibold">
                 {rep.category}
               </span>
-              <h4 className="font-bold text-slate-800 text-xs mt-2">{rep.name}</h4>
+              <h4 className="font-semibold text-slate-800 text-xs mt-2">{rep.name}</h4>
               <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">{rep.desc}</p>
             </div>
             <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">

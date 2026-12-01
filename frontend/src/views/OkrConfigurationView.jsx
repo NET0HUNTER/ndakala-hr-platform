@@ -149,7 +149,7 @@ export default function OkrConfigurationView({
   };
 
   return (
-    <div className="flex-1 bg-[#edf1f7] flex flex-col min-h-0 overflow-hidden text-xs">
+    <div className="flex-1 bg-[#edf1f7] flex flex-col min-h-0 overflow-hidden text-[13px]">
       {/* Top OKR Zoho-style Header */}
       <div className="h-[48px] bg-[#18223c] px-4 flex items-center justify-between flex-shrink-0 select-none text-white shadow-xs">
         <div className="flex items-center gap-6">

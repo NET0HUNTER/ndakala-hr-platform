@@ -308,7 +308,7 @@ export function KraWeightingPanel({ onShowToast }) {
                     <div className="text-[11px] text-slate-500">{k.target}</div>
                   </td>
                   <td className="py-3 px-3">
-                    <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-medium">
+                    <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[11px] font-medium">
                       {k.category}
                     </span>
                   </td>
@@ -356,7 +356,7 @@ export function KraWeightingPanel({ onShowToast }) {
                       className="w-16 px-2 py-1 border border-blue-200 bg-blue-50/40 rounded text-center font-mono font-semibold text-[#0088ff]"
                     />
                   </td>
-                  <td className="py-3 px-3 text-center font-mono font-bold text-slate-800">{contrib}</td>
+                  <td className="py-3 px-3 text-center font-mono font-semibold text-slate-800">{contrib}</td>
                   <td className="py-3 px-3 text-center">
                     <button
                       type="button"
@@ -489,7 +489,7 @@ export function SkillSetMatrixPanel({ employees = [], currentUser, onShowToast }
                     <div className="font-semibold text-slate-800">
                       {emp.firstName} {emp.lastName}
                     </div>
-                    <div className="text-[10px] text-slate-500">
+                    <div className="text-[11px] text-slate-500">
                       {emp.employeeNumber} • {emp.position?.title || emp.jobTitle || emp.roleName || 'Staff'}
                     </div>
                   </td>
@@ -501,7 +501,7 @@ export function SkillSetMatrixPanel({ employees = [], currentUser, onShowToast }
                         <button
                           type="button"
                           onClick={() => cycleRating(emp.id, idx)}
-                          className={`px-2 py-1 rounded border text-[10px] font-semibold transition-transform hover:scale-105 ${meta.cls}`}
+                          className={`px-2 py-1 rounded border text-[11px] font-semibold transition-transform hover:scale-105 ${meta.cls}`}
                           title="Click to cycle proficiency rating (1–5)"
                         >
                           {meta.label}
@@ -509,7 +509,7 @@ export function SkillSetMatrixPanel({ employees = [], currentUser, onShowToast }
                       </td>
                     );
                   })}
-                  <td className="py-2.5 px-3 text-center font-mono font-bold text-[#0088ff]">{avg}</td>
+                  <td className="py-2.5 px-3 text-center font-mono font-semibold text-[#0088ff]">{avg}</td>
                 </tr>
               );
             })}
@@ -569,23 +569,23 @@ export function CompetencyFrameworkPanel({ onShowToast }) {
             <div key={c.id} className="bg-white rounded-md border border-slate-200 p-4 space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     {c.cluster}
                   </span>
                   <h5 className="font-semibold text-slate-800 text-xs">{c.name}</h5>
                 </div>
-                <span className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${gapBadge.cls}`}>
+                <span className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${gapBadge.cls}`}>
                   {gapBadge.text}
                 </span>
               </div>
               <p className="text-[11px] text-slate-500">{c.notes}</p>
               <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-[11px]">
                 <div>
-                  <span className="block text-slate-400 text-[10px]">Expected</span>
-                  <span className="font-mono font-bold text-slate-700">Level {c.expectedLevel} / 5</span>
+                  <span className="block text-slate-400 text-[11px]">Expected</span>
+                  <span className="font-mono font-semibold text-slate-700">Level {c.expectedLevel} / 5</span>
                 </div>
                 <div>
-                  <label className="block text-slate-400 text-[10px]">Self Rating</label>
+                  <label className="block text-slate-400 text-[11px]">Self Rating</label>
                   <select
                     value={c.selfRating}
                     onChange={(e) => updateComp(c.id, { selfRating: Number(e.target.value) })}
@@ -599,7 +599,7 @@ export function CompetencyFrameworkPanel({ onShowToast }) {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-slate-400 text-[10px]">Manager Rating</label>
+                  <label className="block text-slate-400 text-[11px]">Manager Rating</label>
                   <select
                     value={c.managerRating}
                     onChange={(e) => updateComp(c.id, { managerRating: Number(e.target.value) })}
@@ -684,8 +684,8 @@ export function ProvideFeedbackDrawer({ isOpen, onClose, employees = [], current
               <MessageSquare size={15} />
             </div>
             <div>
-              <h3 className="text-xs font-bold">Provide 360-Degree Feedback</h3>
-              <p className="text-[10px] text-slate-300">Continuous peer recognition &amp; constructive coaching</p>
+              <h3 className="text-xs font-semibold">Provide 360-Degree Feedback</h3>
+              <p className="text-[11px] text-slate-300">Continuous peer recognition &amp; constructive coaching</p>
             </div>
           </div>
           <button type="button" onClick={onClose} className="text-slate-400 hover:text-white p-1">
@@ -693,7 +693,7 @@ export function ProvideFeedbackDrawer({ isOpen, onClose, employees = [], current
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 border-b border-slate-200 space-y-3 text-xs flex-shrink-0">
+        <form onSubmit={handleSubmit} className="p-5 border-b border-slate-200 space-y-3 text-[13px] flex-shrink-0">
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Recipient Employee *</label>
             <select
@@ -780,20 +780,20 @@ export function ProvideFeedbackDrawer({ isOpen, onClose, employees = [], current
         </form>
 
         {/* Recent 360 Feedback Feed */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-3 text-xs bg-slate-50">
-          <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+        <div className="flex-1 overflow-y-auto p-5 space-y-3 text-[13px] bg-slate-50">
+          <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             Recent 360 Feedback ({history.length})
           </h4>
           {history.map((item) => (
             <div key={item.id} className="p-3 bg-white border border-slate-200 rounded-md space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-slate-800">{item.recipientName}</span>
-                <span className="px-2 py-0.5 rounded bg-blue-50 text-[#0088ff] text-[10px] font-semibold">
+                <span className="px-2 py-0.5 rounded bg-blue-50 text-[#0088ff] text-[11px] font-semibold">
                   {item.type}
                 </span>
               </div>
               <p className="text-slate-600 leading-relaxed">{item.comment}</p>
-              <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-slate-100">
+              <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-100">
                 <span>
                   {item.tag} • {item.visibility}
                 </span>

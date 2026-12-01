@@ -276,7 +276,7 @@ export default function LogTimeModal({
               <Clock size={17} className="text-white" />
             </div>
             <div>
-              <h3 className="text-sm font-bold">Log Time</h3>
+              <h3 className="text-ui-card">Log Time</h3>
               <p className="text-[11px] text-slate-300">
                 {MODE_META.find((m) => m.id === mode)?.desc}
               </p>
@@ -311,7 +311,7 @@ export default function LogTimeModal({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5 text-[13px]">
           {/* ==================== MODE 1: DAILY LOG ==================== */}
           {mode === 'daily' && (
             <div className="space-y-4">
@@ -444,7 +444,7 @@ export default function LogTimeModal({
 
                 {timeInputMode === 'TIMER' && (
                   <div className="flex items-center gap-4">
-                    <div className="px-4 py-2 bg-[#191f3a] text-emerald-400 font-mono text-base font-bold rounded tracking-wider">
+                    <div className="px-4 py-2 bg-[#191f3a] text-emerald-400 font-mono text-base font-semibold rounded tracking-wider">
                       {fmtTimer(timerSec)}
                     </div>
                     <button
@@ -564,7 +564,7 @@ export default function LogTimeModal({
                           }`}
                         >
                           <div>{wd.label}</div>
-                          <div className="text-[10px] font-normal text-slate-400">{wd.short}</div>
+                          <div className="text-[11px] font-normal text-slate-400">{wd.short}</div>
                         </th>
                       ))}
                       <th className="py-2.5 px-2 text-center font-semibold">Total</th>
@@ -643,7 +643,7 @@ export default function LogTimeModal({
                               />
                             </td>
                           ))}
-                          <td className="p-2 text-center font-mono font-bold text-[#0088ff]">
+                          <td className="p-2 text-center font-mono font-semibold text-[#0088ff]">
                             {rowTotal.toFixed(1)}h
                           </td>
                           <td className="p-2 text-center">

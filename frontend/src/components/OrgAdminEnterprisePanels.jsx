@@ -62,7 +62,7 @@ export default function OrgAdminEnterprisePanels({
   });
   const [eftResult, setEftResult] = useState(null);
   const [providerForm, setProviderForm] = useState({
-    provider: 'LMS_CORNERSTONE',
+    provider: 'LEARNING_LMS',
     status: 'TESTING',
     isEnabled: true,
     outboundUrl: 'https://lms.ndakala.co.ke/hooks',
@@ -129,7 +129,14 @@ export default function OrgAdminEnterprisePanels({
           apiGet('/api/v1/integrations/configs/MICROSOFT_365').catch(() => null),
           apiGet('/api/v1/organisation').catch(() => null),
         ]);
-        setProfiles(unwrapList(p));
+        const profList = unwrapList(p);
+        setProfiles(profList);
+        if (profList.length > 0) {
+          const validKeys = profList.map((pr) => pr.provider || pr.code).filter(Boolean);
+          setProviderForm((prev) =>
+            validKeys.includes(prev.provider) ? prev : { ...prev, provider: validKeys[0] || prev.provider }
+          );
+        }
         setConfigs(unwrapList(cfg));
         setIntegrationLogs(unwrapList(logs));
         const runItems = unwrapList(runs);
@@ -309,14 +316,14 @@ export default function OrgAdminEnterprisePanels({
                   </td>
                   <td className="py-2.5 px-4">
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
                         u.isActive !== false ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
                       }`}
                     >
                       {u.isActive !== false ? 'ACTIVE' : 'INACTIVE'}
                     </span>
                     {u.mfaEnabled && (
-                      <span className="ml-1.5 px-2 py-0.5 rounded-full text-[10px] bg-blue-50 text-[#0088ff] font-semibold">
+                      <span className="ml-1.5 px-2 py-0.5 rounded-full text-[11px] bg-blue-50 text-[#0088ff] font-semibold">
                         MFA
                       </span>
                     )}
@@ -326,7 +333,7 @@ export default function OrgAdminEnterprisePanels({
                       {(u.userRoles || u.roles || []).map((ur, i) => {
                         const code = typeof ur === 'string' ? ur : ur.role?.key || ur.role?.name || ur.roleKey;
                         return (
-                          <span key={i} className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-medium">
+                          <span key={i} className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[11px] font-medium">
                             {code}
                           </span>
                         );
@@ -354,13 +361,29 @@ export default function OrgAdminEnterprisePanels({
                       >
                         Assign
                       </button>
-                      {u.isActive !== false && (
+                      {u.isActive !== false ? (
                         <button
                           type="button"
                           onClick={() => handleDeactivateUser(u.id)}
                           className="px-2.5 py-1 border border-rose-200 text-rose-600 hover:bg-rose-50 rounded text-[11px]"
                         >
                           Deactivate
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await apiPatch(`/api/v1/users/${u.id}/activate`, {});
+                              toast('User account reactivated.');
+                              loadPanelData();
+                            } catch (err) {
+                              toast(err.message || 'Activation failed', 'error');
+                            }
+                          }}
+                          className="px-2.5 py-1 border border-emerald-200 text-emerald-700 hover:bg-emerald-50 rounded text-[11px]"
+                        >
+                          Activate
                         </button>
                       )}
                     </div>
@@ -533,14 +556,14 @@ export default function OrgAdminEnterprisePanels({
                 <tr key={p.id} className="hover:bg-slate-50">
                   <td className="py-2.5 px-4">
                     <span className="font-mono font-semibold text-slate-800">{p.code}</span>
-                    <span className="block text-[10px] text-[#0088ff] font-semibold">{p.layer} v{p.version}</span>
+                    <span className="block text-[11px] text-[#0088ff] font-semibold">{p.layer} v{p.version}</span>
                   </td>
                   <td className="py-2.5 px-4">
                     <p className="font-medium text-slate-800">{p.title}</p>
                     <p className="text-[11px] text-slate-500">{p.sourceReference}</p>
                   </td>
                   <td className="py-2.5 px-4">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">
                       {p.status}
                     </span>
                   </td>
@@ -661,7 +684,7 @@ export default function OrgAdminEnterprisePanels({
             currentStage: 'OFFER_ACCEPTED',
           });
         }
-        toast(`Inbound ${type.toUpperCase()} webhook ingested cleanly.`);
+        toast(`Webhook event processed (${type.toUpperCase()}).`);
         loadPanelData();
       } catch (err) {
         toast(err.message, 'error');
@@ -684,7 +707,7 @@ export default function OrgAdminEnterprisePanels({
             appBaseUrl: m365Form.appBaseUrl.trim(),
           },
         });
-        toast('Microsoft 365 App-Only credentials encrypted & saved.');
+        toast('Microsoft 365 settings saved.');
         loadPanelData();
       } catch (err) {
         toast(err.message, 'error');
@@ -695,7 +718,7 @@ export default function OrgAdminEnterprisePanels({
       try {
         const res = await apiPost('/api/v1/integrations/m365/test-connection', {});
         setM365TestResult(res);
-        toast(res.connected ? 'Microsoft Graph App-Only connection verified!' : res.message || 'Not connected', res.connected ? 'success' : 'warning');
+        toast(res.connected ? 'Microsoft 365 connection verified.' : res.message || 'Not connected', res.connected ? 'success' : 'warning');
       } catch (err) {
         setM365TestResult({ connected: false, error: err.message });
         toast(err.message, 'error');
@@ -706,7 +729,7 @@ export default function OrgAdminEnterprisePanels({
       try {
         const res = await apiPost('/api/v1/integrations/m365/test-mail', { recipientMailbox: m365TestMailbox });
         setM365TestResult(res);
-        toast(res.sent ? `Zero-PII link-only email sent to ${m365TestMailbox}` : res.reason || 'Mail dispatch skipped', res.sent ? 'success' : 'warning');
+        toast(res.sent ? `Test notification email sent to ${m365TestMailbox}.` : res.reason || 'Mail skipped', res.sent ? 'success' : 'warning');
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -716,7 +739,7 @@ export default function OrgAdminEnterprisePanels({
       try {
         const res = await apiPost('/api/v1/integrations/m365/sync-sharepoint', {});
         setM365TestResult(res);
-        toast(`SharePoint sync completed: ${res.syncedCount} synced, ${res.skippedCount} skipped.`);
+        toast(`Cloud sync completed: ${res.syncedCount} synced, ${res.skippedCount} skipped.`);
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -729,7 +752,7 @@ export default function OrgAdminEnterprisePanels({
           coldArchiveEnabled: coldArchiveCfg.coldArchiveEnabled,
           coldArchiveMonths: Number(coldArchiveCfg.coldArchiveMonths) || 6,
         });
-        toast('Cold storage archival policy updated.');
+        toast('Archive retention policy updated.');
         loadPanelData();
       } catch (err) {
         toast(err.message, 'error');
@@ -743,7 +766,7 @@ export default function OrgAdminEnterprisePanels({
           force: true,
         });
         setColdArchiveReport(res);
-        toast(`Cold archive sweep checked ${res.checkedCount} doc(s), purged ${res.archivedCount} local copy/copies.`);
+        toast(`Archive sweep checked ${res.checkedCount} file(s), archived ${res.archivedCount}.`);
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -751,16 +774,16 @@ export default function OrgAdminEnterprisePanels({
 
     return (
       <div className="space-y-4 max-w-5xl">
-        {/* Microsoft 365 App-Only SharePoint, Outlook & Cold Storage Archive */}
+        {/* Microsoft 365 Integration */}
         <div className="bg-white rounded-md border border-slate-200 p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
             <div>
               <h4 className="font-semibold text-sm text-slate-800 flex items-center gap-2">
                 <Lock size={15} className="text-[#0088ff]" />
-                <span>Microsoft 365 App-Only Integration (SharePoint, Outlook Mail & Shared Dept Calendars)</span>
+                <span>Microsoft 365 Integration (OneDrive / SharePoint, Outlook Mail &amp; Calendar)</span>
               </h4>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                Uses App-Only Client Credentials (Sites.Selected + Mail.Send + Calendars.ReadWrite). Staff log in strictly via personal email + TOTP MFA.
+                Connect Microsoft Graph credentials or sign in with Microsoft 365 to sync files, alerts, and leave calendars.
               </p>
             </div>
             <span className={`px-2.5 py-1 rounded text-[11px] font-semibold ${
@@ -813,7 +836,7 @@ export default function OrgAdminEnterprisePanels({
               />
             </div>
             <div>
-              <label className="block text-[11px] font-medium text-slate-700 mb-1">Outlook Sender (Zero-PII Link Only)</label>
+              <label className="block text-[11px] font-medium text-slate-700 mb-1">Notification Sender Email</label>
               <input
                 type="email"
                 value={m365Form.senderMailbox}
@@ -828,9 +851,9 @@ export default function OrgAdminEnterprisePanels({
                 onChange={(e) => setM365Form({ ...m365Form, status: e.target.value })}
                 className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
               >
-                <option value="ACTIVE">ACTIVE (Dual-Write & Link Alerts Live)</option>
+                <option value="ACTIVE">ACTIVE (Cloud Sync &amp; Alerts Live)</option>
                 <option value="TESTING">TESTING (Staged)</option>
-                <option value="DISABLED">DISABLED (Local AES-256 Vault Only)</option>
+                <option value="DISABLED">DISABLED (Local Storage Only)</option>
               </select>
             </div>
             <div className="md:col-span-3 flex flex-wrap items-center gap-2 pt-1">
@@ -929,13 +952,30 @@ export default function OrgAdminEnterprisePanels({
             </h4>
             <form onSubmit={handleSaveProvider} className="space-y-2.5">
               <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  value={providerForm.provider}
-                  onChange={(e) => setProviderForm({ ...providerForm, provider: e.target.value })}
-                  className="px-2.5 py-1.5 border border-slate-300 rounded"
-                  placeholder="Provider key"
-                />
+                {profiles.length > 0 ? (
+                  <select
+                    value={providerForm.provider}
+                    onChange={(e) => setProviderForm({ ...providerForm, provider: e.target.value })}
+                    className="px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                  >
+                    {profiles.map((pr, idx) => {
+                      const pKey = pr.provider || pr.code || pr.name;
+                      return (
+                        <option key={pKey || idx} value={pKey}>
+                          {pr.name || pKey} ({pKey})
+                        </option>
+                      );
+                    })}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={providerForm.provider}
+                    onChange={(e) => setProviderForm({ ...providerForm, provider: e.target.value })}
+                    className="px-2.5 py-1.5 border border-slate-300 rounded"
+                    placeholder="Provider key"
+                  />
+                )}
                 <select
                   value={providerForm.status}
                   onChange={(e) => setProviderForm({ ...providerForm, status: e.target.value })}
@@ -961,7 +1001,7 @@ export default function OrgAdminEnterprisePanels({
               <p className="font-medium text-slate-700 mb-1">Registered Profiles ({profiles.length}) & Configs ({configs.length})</p>
               <div className="flex flex-wrap gap-1.5">
                 {profiles.map((pr, idx) => (
-                  <span key={idx} className="px-2 py-0.5 bg-blue-50 text-[#0088ff] rounded text-[10px] font-semibold">
+                  <span key={idx} className="px-2 py-0.5 bg-blue-50 text-[#0088ff] rounded text-[11px] font-semibold">
                     {pr.name || pr.provider || pr.code}
                   </span>
                 ))}
@@ -1089,7 +1129,7 @@ export default function OrgAdminEnterprisePanels({
     const handleReviewDsr = async (id, action) => {
       try {
         await apiPost(`/api/v1/privacy/dsr/${id}/review`, { action });
-        toast(`DSR ${action.toLowerCase()}d.`);
+        toast(action === 'APPROVE' ? 'DSR approved.' : action === 'FULFILL' ? 'DSR fulfilled.' : 'DSR updated.');
         loadPanelData();
       } catch (err) {
         toast(err.message, 'error');
@@ -1099,7 +1139,7 @@ export default function OrgAdminEnterprisePanels({
     const handleExportDsr = async (employeeId) => {
       try {
         await apiDownload(`/api/v1/privacy/dsr/export/${employeeId}`, `Ndakala_DPA_Export_${employeeId.slice(0, 8)}.json`);
-        toast('Portable employee PII archive exported.');
+        toast('Employee data export downloaded.');
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -1110,7 +1150,7 @@ export default function OrgAdminEnterprisePanels({
       try {
         await apiPost('/api/v1/privacy/legal-holds', holdForm);
         setHoldForm({ ...holdForm, matterTitle: '', notes: '' });
-        toast('Legal Hold applied (blocks deletion/anonymisation).');
+        toast('Legal hold applied.');
         loadPanelData();
       } catch (err) {
         toast(err.message, 'error');
@@ -1120,89 +1160,8 @@ export default function OrgAdminEnterprisePanels({
     const handleReleaseHold = async (id) => {
       try {
         await apiPost(`/api/v1/privacy/legal-holds/${id}/release`, { notes: 'Released via Admin Console' });
-        toast('Legal Hold released.');
+        toast('Legal hold released.');
         loadPanelData();
-      } catch (err) {
-        toast(err.message, 'error');
-      }
-    };
-
-    const handleSaveM365 = async (e) => {
-      e.preventDefault();
-      try {
-        await apiPut('/api/v1/integrations/configs/MICROSOFT_365', {
-          status: m365Form.status,
-          isEnabled: m365Form.status !== 'DISABLED',
-          outboundUrl: m365Form.sharepointSiteUrl || undefined,
-          configPayload: {
-            tenantId: m365Form.tenantId.trim(),
-            clientId: m365Form.clientId.trim(),
-            ...(m365Form.clientSecret.trim() ? { clientSecret: m365Form.clientSecret.trim() } : {}),
-            sharepointSiteUrl: m365Form.sharepointSiteUrl.trim(),
-            senderMailbox: m365Form.senderMailbox.trim(),
-            appBaseUrl: m365Form.appBaseUrl.trim(),
-          },
-        });
-        toast('Microsoft 365 App-Only credentials encrypted & saved.');
-        loadPanelData();
-      } catch (err) {
-        toast(err.message, 'error');
-      }
-    };
-
-    const handleTestM365Connection = async () => {
-      try {
-        const res = await apiPost('/api/v1/integrations/m365/test-connection', {});
-        setM365TestResult(res);
-        toast(res.connected ? 'Microsoft Graph App-Only connection verified!' : res.message || 'Not connected', res.connected ? 'success' : 'warning');
-      } catch (err) {
-        setM365TestResult({ connected: false, error: err.message });
-        toast(err.message, 'error');
-      }
-    };
-
-    const handleSendTestM365Mail = async () => {
-      try {
-        const res = await apiPost('/api/v1/integrations/m365/test-mail', { recipientMailbox: m365TestMailbox });
-        setM365TestResult(res);
-        toast(res.sent ? `Zero-PII link-only email sent to ${m365TestMailbox}` : res.reason || 'Mail dispatch skipped', res.sent ? 'success' : 'warning');
-      } catch (err) {
-        toast(err.message, 'error');
-      }
-    };
-
-    const handleSyncSharePoint = async () => {
-      try {
-        const res = await apiPost('/api/v1/integrations/m365/sync-sharepoint', {});
-        setM365TestResult(res);
-        toast(`SharePoint sync completed: ${res.syncedCount} synced, ${res.skippedCount} skipped.`);
-      } catch (err) {
-        toast(err.message, 'error');
-      }
-    };
-
-    const handleSaveColdArchive = async (e) => {
-      e.preventDefault();
-      try {
-        await apiPatch('/api/v1/organisation', {
-          coldArchiveEnabled: coldArchiveCfg.coldArchiveEnabled,
-          coldArchiveMonths: Number(coldArchiveCfg.coldArchiveMonths) || 6,
-        });
-        toast('Cold storage archival policy updated.');
-        loadPanelData();
-      } catch (err) {
-        toast(err.message, 'error');
-      }
-    };
-
-    const handleRunColdArchiveNow = async () => {
-      try {
-        const res = await apiPost('/api/v1/files/cold-archive/run', {
-          overrideMonths: Number(coldArchiveCfg.coldArchiveMonths) || 6,
-          force: true,
-        });
-        setColdArchiveReport(res);
-        toast(`Cold archive sweep checked ${res.checkedCount} doc(s), purged ${res.archivedCount} local copy/copies.`);
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -1210,176 +1169,6 @@ export default function OrgAdminEnterprisePanels({
 
     return (
       <div className="space-y-4 max-w-5xl">
-        {/* Microsoft 365 App-Only SharePoint, Outlook & Cold Storage Archive */}
-        <div className="bg-white rounded-md border border-slate-200 p-4 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-            <div>
-              <h4 className="font-semibold text-sm text-slate-800 flex items-center gap-2">
-                <Lock size={15} className="text-[#0088ff]" />
-                <span>Microsoft 365 App-Only Integration (SharePoint, Outlook Mail & Shared Dept Calendars)</span>
-              </h4>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                Uses App-Only Client Credentials (Sites.Selected + Mail.Send + Calendars.ReadWrite). Staff log in strictly via personal email + TOTP MFA.
-              </p>
-            </div>
-            <span className={`px-2.5 py-1 rounded text-[11px] font-semibold ${
-              m365Form.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'
-            }`}>
-              Status: {m365Form.status}
-            </span>
-          </div>
-
-          <form onSubmit={handleSaveM365} className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-[11px] font-medium text-slate-700 mb-1">Entra Directory (Tenant) ID</label>
-              <input
-                type="text"
-                value={m365Form.tenantId}
-                onChange={(e) => setM365Form({ ...m365Form, tenantId: e.target.value })}
-                placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-medium text-slate-700 mb-1">App Registration (Client) ID</label>
-              <input
-                type="text"
-                value={m365Form.clientId}
-                onChange={(e) => setM365Form({ ...m365Form, clientId: e.target.value })}
-                placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                Client Secret {m365Form.hasClientSecret ? '(Encrypted in DB — leave blank to keep)' : ''}
-              </label>
-              <input
-                type="password"
-                value={m365Form.clientSecret}
-                onChange={(e) => setM365Form({ ...m365Form, clientSecret: e.target.value })}
-                placeholder={m365Form.hasClientSecret ? '•••••••• (saved encrypted)' : 'Paste Azure Client Secret'}
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-medium text-slate-700 mb-1">SharePoint HR Site URL</label>
-              <input
-                type="url"
-                value={m365Form.sharepointSiteUrl}
-                onChange={(e) => setM365Form({ ...m365Form, sharepointSiteUrl: e.target.value })}
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-medium text-slate-700 mb-1">Outlook Sender (Zero-PII Link Only)</label>
-              <input
-                type="email"
-                value={m365Form.senderMailbox}
-                onChange={(e) => setM365Form({ ...m365Form, senderMailbox: e.target.value })}
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-medium text-slate-700 mb-1">Integration Mode</label>
-              <select
-                value={m365Form.status}
-                onChange={(e) => setM365Form({ ...m365Form, status: e.target.value })}
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
-              >
-                <option value="ACTIVE">ACTIVE (Dual-Write & Link Alerts Live)</option>
-                <option value="TESTING">TESTING (Staged)</option>
-                <option value="DISABLED">DISABLED (Local AES-256 Vault Only)</option>
-              </select>
-            </div>
-            <div className="md:col-span-3 flex flex-wrap items-center gap-2 pt-1">
-              <button type="submit" className="px-3.5 py-1.5 bg-[#0088ff] text-white rounded font-medium">
-                Save M365 Credentials
-              </button>
-              <button type="button" onClick={handleTestM365Connection} className="px-3 py-1.5 border border-slate-300 rounded font-medium hover:bg-slate-50">
-                Test App-Only Graph Connection
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    const res = await apiGet('/api/v1/integrations/m365/oauth/start');
-                    if (res?.authorizeUrl) {
-                      window.location.href = res.authorizeUrl;
-                    }
-                  } catch (err) {
-                    toast(err?.message || 'Failed to start OneDrive sign-in', 'error');
-                  }
-                }}
-                className="px-3 py-1.5 bg-[#191f3a] hover:bg-slate-800 text-white rounded font-medium"
-              >
-                Connect OneDrive &amp; Outlook (Microsoft Sign-In)
-              </button>
-              <button type="button" onClick={handleSyncSharePoint} className="px-3 py-1.5 border border-emerald-300 text-emerald-700 rounded font-medium hover:bg-emerald-50">
-                Sync Vault Files to SharePoint
-              </button>
-              <div className="flex items-center gap-1.5 ml-auto">
-                <input
-                  type="email"
-                  value={m365TestMailbox}
-                  onChange={(e) => setM365TestMailbox(e.target.value)}
-                  placeholder="recipient@company.com"
-                  className="px-2.5 py-1 border border-slate-300 rounded w-52"
-                />
-                <button type="button" onClick={handleSendTestM365Mail} className="px-3 py-1.5 bg-slate-800 text-white rounded font-medium">
-                  Send Link-Only Test Mail
-                </button>
-              </div>
-            </div>
-          </form>
-
-          {m365TestResult && (
-            <pre className="bg-slate-50 p-2.5 rounded border border-slate-200 text-[11px] max-h-28 overflow-auto">
-              {JSON.stringify(m365TestResult, null, 2)}
-            </pre>
-          )}
-
-          {/* Cold Storage Archival Routine Setting */}
-          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-            <form onSubmit={handleSaveColdArchive} className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-2 font-medium text-slate-800 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={coldArchiveCfg.coldArchiveEnabled}
-                  onChange={(e) => setColdArchiveCfg({ ...coldArchiveCfg, coldArchiveEnabled: e.target.checked })}
-                />
-                <span>Auto-Archive Cold Local Vault Files to SharePoint</span>
-              </label>
-              <div className="flex items-center gap-1.5">
-                <span className="text-slate-600">Retention Threshold (Months):</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={120}
-                  value={coldArchiveCfg.coldArchiveMonths}
-                  onChange={(e) => setColdArchiveCfg({ ...coldArchiveCfg, coldArchiveMonths: Number(e.target.value) })}
-                  className="w-16 px-2 py-1 border border-slate-300 rounded text-center font-semibold"
-                />
-              </div>
-              <button type="submit" className="px-3 py-1 bg-slate-700 text-white rounded font-medium">
-                Save Retention
-              </button>
-            </form>
-            <button
-              type="button"
-              onClick={handleRunColdArchiveNow}
-              className="px-3 py-1.5 border border-indigo-300 text-indigo-700 hover:bg-indigo-50 rounded font-medium"
-            >
-              Run Cold Archive Sweep Now
-            </button>
-          </div>
-          {coldArchiveReport && (
-            <pre className="bg-indigo-50/50 p-2.5 rounded border border-indigo-200 text-[11px] max-h-32 overflow-auto">
-              {JSON.stringify(coldArchiveReport, null, 2)}
-            </pre>
-          )}
-        </div>
-
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <form onSubmit={handleCreateDsr} className="bg-white rounded-md border border-slate-200 p-4 space-y-2.5">
             <h4 className="font-semibold text-slate-800 flex items-center gap-2">
@@ -1545,16 +1334,16 @@ export default function OrgAdminEnterprisePanels({
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div className="bg-white p-4 rounded-md border border-slate-200">
             <p className="text-slate-500">Liveness Probe (`/health`)</p>
-            <p className="text-lg font-bold text-emerald-700 mt-1">{health?.status || 'healthy'}</p>
+            <p className="text-lg font-semibold text-emerald-700 mt-1">{health?.status || 'healthy'}</p>
           </div>
           <div className="bg-white p-4 rounded-md border border-slate-200">
             <p className="text-slate-500">Readiness Probe (`/ready`)</p>
-            <p className="text-lg font-bold text-[#0088ff] mt-1">{ready?.status || 'ready'}</p>
+            <p className="text-lg font-semibold text-[#0088ff] mt-1">{ready?.status || 'ready'}</p>
           </div>
           <div className="bg-white p-4 rounded-md border border-slate-200">
             <p className="text-slate-500">Process Metrics (`/metrics`)</p>
             <p className="text-xs font-mono text-slate-700 mt-1">
-              Uptime: {Math.round(metrics?.uptimeSeconds || 0)}s • Mem: {metrics?.memoryMb?.rss ?? '-'} MB
+              Uptime: {Math.round(metrics?.uptimeSeconds || 0)}s • Mem: {metrics?.memory?.rssMb ?? metrics?.memoryMb?.rss ?? '-'} MB
             </p>
           </div>
         </div>
@@ -1610,7 +1399,7 @@ export default function OrgAdminEnterprisePanels({
                   </td>
                   <td className="py-2 px-4 text-slate-500">{l.actorEmail || l.actorUserId || 'system'}</td>
                   <td className="py-2 px-4">
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${l.outcome === 'SUCCESS' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
+                    <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${l.outcome === 'SUCCESS' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
                       {l.outcome}
                     </span>
                   </td>

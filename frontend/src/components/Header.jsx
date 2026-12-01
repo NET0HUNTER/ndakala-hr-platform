@@ -23,6 +23,7 @@ export default function Header({
   notifications = [],
   onMarkNotificationRead,
   onMarkAllNotificationsRead,
+  onNavigateDeepLink,
   onRetryNotification,
   onOpenLeaveModal,
   onOpenAbsenceModal,
@@ -42,7 +43,7 @@ export default function Header({
   const quickAddRef = useRef(null);
   const profileRef = useRef(null);
 
-  const unreadCount = notifications.filter((n) => !n.readAt).length;
+  const unreadCount = notifications.filter((n) => !n.isRead && !n.readAt).length;
 
   const userPermissions = new Set(currentUser?.permissions || []);
   const activeRoles = currentUser?.roles?.length
@@ -93,32 +94,53 @@ export default function Header({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
+  const canViewTeam =
+    currentUser?.roles?.includes('head_of_hr') ||
+    currentUser?.roles?.includes('managing_partner') ||
+    currentUser?.roles?.includes('operations_director') ||
+    currentUser?.roles?.includes('line_manager');
+
+  const canManageSettings =
+    currentUser?.roles?.includes('head_of_hr') ||
+    currentUser?.roles?.includes('managing_partner') ||
+    currentUser?.roles?.includes('operations_director');
+
   // Top dark navy context tabs based on active module
   const getTopBarTabs = () => {
     switch (activeTab) {
       case 'workspace':
         return [
           { id: 'myspace', label: 'My Space' },
-          { id: 'team', label: 'Team' },
+          ...(canViewTeam ? [{ id: 'team', label: 'Team' }] : []),
           { id: 'organization', label: 'Organization' },
         ];
       case 'directory':
         return [
           { id: 'onboarding', label: 'Onboarding' },
           { id: 'employees', label: 'Employee Information' },
+          { id: 'offboarding', label: 'Offboarding' },
         ];
       case 'inbox':
+      case 'leave':
         return [
           { id: 'mydata', label: 'My Data' },
-          { id: 'team', label: 'Team' },
+          ...(canViewTeam ? [{ id: 'team', label: 'Team' }] : []),
           { id: 'holidays', label: 'Holidays' },
+          { id: 'policies', label: 'Leave Policy' },
         ];
-      case 'timetracker':
       case 'attendance':
         return [
           { id: 'mydata', label: 'My Data' },
-          { id: 'team', label: 'Team' },
-          { id: 'shifts', label: 'Shift Schedules' },
+          ...(canViewTeam ? [{ id: 'team', label: 'Team' }] : []),
+          { id: 'shifts', label: 'Shift Schedule' },
+          ...(canManageSettings ? [{ id: 'settings', label: 'Attendance Settings' }] : []),
+        ];
+      case 'timetracker':
+        return [
+          { id: 'mydata', label: 'My Data' },
+          ...(canViewTeam ? [{ id: 'team', label: 'Team' }] : []),
+          { id: 'projects', label: 'Projects & Jobs' },
+          ...(canManageSettings ? [{ id: 'rates', label: 'Rate Cards' }] : []),
         ];
       case 'performance':
         return [
@@ -181,10 +203,13 @@ export default function Header({
         ];
       case 'hardening':
         return [
-          { id: 'services', label: 'Services Hub (19)' },
-          { id: 'orgsettings', label: 'Manage Account & Organization' },
-          { id: 'automation', label: 'Automation & Blueprints' },
-          { id: 'gettingstarted', label: 'Ndakala People Welcome' },
+          { id: 'services', label: 'Services' },
+          { id: 'orgsettings', label: 'Organization Setup' },
+          { id: 'accesscontrol', label: 'User Access Control' },
+          { id: 'manageservice', label: 'Manage Service' },
+          { id: 'automation', label: 'Automation' },
+          { id: 'dataadmin', label: 'Data Administration' },
+          { id: 'integrations', label: 'Integrations' },
         ];
       default:
         return [{ id: 'myspace', label: 'My Space' }];
@@ -235,8 +260,8 @@ export default function Header({
                 autoFocus
               />
               {globalSearch.trim().length > 1 && (
-                <div className="absolute left-0 top-9 w-72 bg-white text-slate-800 rounded-lg shadow-2xl border border-slate-200 py-2 z-50 max-h-72 overflow-y-auto text-xs">
-                  <div className="px-3 py-1 text-[10px] font-bold uppercase text-slate-400">Employees</div>
+                <div className="absolute left-0 top-9 w-72 bg-white text-slate-800 rounded-lg shadow-2xl border border-slate-200 py-2 z-50 max-h-72 overflow-y-auto text-[13px]">
+                  <div className="px-3 py-1 text-[11px] font-semibold uppercase text-slate-400">Employees</div>
                   {employees
                     .filter((emp) =>
                       `${emp.firstName || ''} ${emp.lastName || ''} ${emp.workEmail || ''} ${emp.employeeNumber || ''}`
@@ -256,12 +281,12 @@ export default function Header({
                         className="w-full px-3 py-1.5 text-left hover:bg-blue-50 flex items-center justify-between"
                       >
                         <span className="font-medium text-slate-800">{emp.firstName} {emp.lastName}</span>
-                        <span className="text-[10px] text-slate-400 font-mono">{emp.employeeNumber}</span>
+                        <span className="text-[11px] text-slate-400 font-mono">{emp.employeeNumber}</span>
                       </button>
                     ))}
                   
                   {/* System Modules & Services Search */}
-                  <div className="px-3 py-1 mt-1 border-t border-slate-100 text-[10px] font-bold uppercase text-slate-400">Services & Modules</div>
+                  <div className="px-3 py-1 mt-1 border-t border-slate-100 text-[11px] font-semibold uppercase text-slate-400">Services & Modules</div>
                   {[
                     { id: 'workspace', top: 'myspace', label: 'Home - My Space' },
                     { id: 'workspace', top: 'team', label: 'Home - Team Space' },
@@ -278,9 +303,12 @@ export default function Header({
                     { id: 'operations', top: 'approvals', label: 'Operations Approvals Hub' },
                     { id: 'operations', top: 'operations', label: 'Operations 17-Service Catalogue' },
                     { id: 'reports', top: 'myreports', label: 'Enterprise Reports Catalogue' },
-                    { id: 'hardening', top: 'orgsettings', label: 'Settings & Administration' },
+                    ...(canAccessOrgSettings ? [{ id: 'hardening', top: 'services', label: 'Settings & Administration' }] : []),
                   ]
-                    .filter((m) => m.label.toLowerCase().includes(globalSearch.toLowerCase()))
+                    .filter((m) => {
+                      if (m.id === 'admin' && !currentUser?.permissions?.includes('documents.view')) return false;
+                      return m.label.toLowerCase().includes(globalSearch.toLowerCase());
+                    })
                     .slice(0, 4)
                     .map((m) => (
                       <button
@@ -294,11 +322,11 @@ export default function Header({
                         className="w-full px-3 py-1.5 text-left hover:bg-blue-50 text-slate-700 flex items-center justify-between"
                       >
                         <span className="font-medium text-slate-800 text-xs">{m.label}</span>
-                        <span className="text-[10px] text-[#0088ff] font-semibold">Jump →</span>
+                        <span className="text-[11px] text-[#0088ff] font-semibold">Jump →</span>
                       </button>
                     ))}
 
-                  <div className="px-3 py-1 mt-1 border-t border-slate-100 text-[10px] font-bold uppercase text-slate-400">Policies</div>
+                  <div className="px-3 py-1 mt-1 border-t border-slate-100 text-[11px] font-semibold uppercase text-slate-400">Policies</div>
                   {policies
                     .filter((pol) => (pol.title || '').toLowerCase().includes(globalSearch.toLowerCase()))
                     .slice(0, 3)
@@ -359,7 +387,7 @@ export default function Header({
               <div className="absolute right-0 mt-2 w-64 bg-white text-slate-800 rounded-lg shadow-2xl border border-slate-200 py-2 z-50 animate-fadeIn divide-y divide-slate-100">
                 {/* Section 1: Recruitment & People */}
                 <div className="px-3 py-1.5">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
                     Recruitment & People
                   </div>
                   <div className="grid grid-cols-2 gap-1">
@@ -408,7 +436,7 @@ export default function Header({
 
                 {/* Section 2: Time Off & Attendance */}
                 <div className="px-3 py-1.5">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
                     Time Off & Attendance
                   </div>
                   <div className="grid grid-cols-2 gap-1">
@@ -437,7 +465,7 @@ export default function Header({
 
                 {/* Section 3: HR Letters */}
                 <div className="px-3 py-1.5">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
                     HR Letters
                   </div>
                   <div className="space-y-0.5">
@@ -450,7 +478,7 @@ export default function Header({
                       className="w-full px-2 py-1 text-left text-xs rounded hover:bg-blue-50 text-slate-700 hover:text-[#0088ff] font-medium flex items-center justify-between"
                     >
                       <span>+ Address Proof</span>
-                      <span className="text-[10px] text-slate-400">PDF</span>
+                      <span className="text-[11px] text-slate-400">PDF</span>
                     </button>
                     <button
                       type="button"
@@ -461,7 +489,7 @@ export default function Header({
                       className="w-full px-2 py-1 text-left text-xs rounded hover:bg-blue-50 text-slate-700 hover:text-[#0088ff] font-medium flex items-center justify-between"
                     >
                       <span>+ Bonafide Letter</span>
-                      <span className="text-[10px] text-slate-400">PDF</span>
+                      <span className="text-[11px] text-slate-400">PDF</span>
                     </button>
                     <button
                       type="button"
@@ -472,14 +500,14 @@ export default function Header({
                       className="w-full px-2 py-1 text-left text-xs rounded hover:bg-blue-50 text-slate-700 hover:text-[#0088ff] font-medium flex items-center justify-between"
                     >
                       <span>+ Experience Letter</span>
-                      <span className="text-[10px] text-slate-400">PDF</span>
+                      <span className="text-[11px] text-slate-400">PDF</span>
                     </button>
                   </div>
                 </div>
 
                 {/* Section 4: Travel & Tasks */}
                 <div className="px-3 py-1.5">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
                     Travel & Operations
                   </div>
                   <div className="grid grid-cols-2 gap-1">
@@ -564,7 +592,7 @@ export default function Header({
               type="button"
               onClick={() => setProfileOpen(!profileOpen)}
               title={displayName}
-              className="w-7 h-7 rounded-full bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center border border-white/30 hover:ring-2 hover:ring-[#0088ff] transition-all overflow-hidden"
+              className="w-7 h-7 rounded-full bg-slate-200 text-slate-700 font-semibold text-xs flex items-center justify-center border border-white/30 hover:ring-2 hover:ring-[#0088ff] transition-all overflow-hidden"
             >
               {userInitials}
             </button>
@@ -572,11 +600,11 @@ export default function Header({
             {profileOpen && (
               <div className="absolute right-0 mt-2 w-64 bg-white text-slate-800 rounded-lg shadow-2xl border border-slate-200 overflow-hidden z-50 animate-fadeIn">
                 <div className="p-3.5 bg-slate-50 border-b border-slate-200 flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-[#0088ff] text-white font-bold text-sm flex items-center justify-center flex-shrink-0">
+                  <div className="w-10 h-10 rounded-full bg-[#0088ff] text-white font-semibold text-sm flex items-center justify-center flex-shrink-0">
                     {userInitials}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-slate-900 truncate">
+                    <p className="text-xs font-semibold text-slate-900 truncate">
                       {displayName}
                     </p>
                     {displayEmail && (
@@ -584,7 +612,7 @@ export default function Header({
                         {displayEmail}
                       </p>
                     )}
-                    <span className="inline-block mt-0.5 text-[10px] font-semibold px-1.5 py-0.5 bg-blue-50 text-[#0088ff] rounded">
+                    <span className="inline-block mt-0.5 text-[11px] font-semibold px-1.5 py-0.5 bg-blue-50 text-[#0088ff] rounded">
                       Ndakala Advisory LLP • RBAC Active
                     </span>
                   </div>
@@ -592,7 +620,7 @@ export default function Header({
 
                 <div className="p-3 border-b border-slate-100 space-y-2">
                   <div className="flex items-center justify-between">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                       Authenticated Access Profile
                     </p>
                     <ShieldCheck size={13} className="text-emerald-600" />
@@ -663,7 +691,7 @@ export default function Header({
         <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/20 backdrop-blur-[1px]">
           <div className="w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col animate-fadeIn">
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-800">Notifications</h3>
+              <h3 className="text-ui-card text-slate-800">Notifications</h3>
               <div className="flex items-center gap-3">
                 {unreadCount > 0 && (
                   <button
@@ -693,20 +721,31 @@ export default function Header({
                   {notifications.map((n) => (
                     <div
                       key={n.id}
-                      onClick={() => onMarkNotificationRead && onMarkNotificationRead(n.id)}
+                      onClick={() => {
+                        onMarkNotificationRead && onMarkNotificationRead(n.id);
+                        if (n.deepLink && onNavigateDeepLink) {
+                          setNotifOpen(false);
+                          onNavigateDeepLink(n.deepLink);
+                        }
+                      }}
                       className={`p-3 rounded-lg border text-xs cursor-pointer transition-colors ${
-                        !n.readAt
-                          ? 'bg-blue-50/40 border-blue-200 text-slate-800'
-                          : 'bg-white border-slate-200 text-slate-600'
+                        !n.isRead && !n.readAt
+                          ? 'bg-blue-50/40 border-blue-200 text-slate-800 hover:bg-blue-50'
+                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                       }`}
                     >
                       <div className="flex items-center justify-between mb-1">
                         <span className="font-semibold text-slate-900">{n.title}</span>
-                        <span className="text-[10px] text-slate-400">
+                        <span className="text-[11px] text-slate-400">
                           {n.createdAt ? new Date(n.createdAt).toLocaleDateString('en-GB') : 'Today'}
                         </span>
                       </div>
                       <p className="text-slate-600 leading-relaxed">{n.message}</p>
+                      {n.deepLink && (
+                        <span className="inline-block mt-1.5 text-[11px] font-medium text-[#0088ff]">
+                          Open →
+                        </span>
+                      )}
                       {n.status === 'FAILED' && onRetryNotification && (
                         <button
                           type="button"
@@ -714,7 +753,7 @@ export default function Header({
                             e.stopPropagation();
                             onRetryNotification(n.id);
                           }}
-                          className="mt-2 px-2.5 py-1 bg-amber-100 text-amber-800 rounded text-[10px] font-semibold hover:bg-amber-200"
+                          className="mt-2 px-2.5 py-1 bg-amber-100 text-amber-800 rounded text-[11px] font-semibold hover:bg-amber-200"
                         >
                           Retry Delivery
                         </button>

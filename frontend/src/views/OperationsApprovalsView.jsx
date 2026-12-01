@@ -201,7 +201,7 @@ export default function OperationsApprovalsView({
             >
               Operations &gt;
             </button>
-            <span className="text-[#191f3a] font-bold">Approvals</span>
+            <span className="text-[#191f3a] font-semibold">Approvals</span>
           </div>
 
           {/* Top Sub-Tabs */}
@@ -327,7 +327,7 @@ export default function OperationsApprovalsView({
                       setStatusDropdownOpen(false);
                     }}
                     className={`w-full text-left px-3 py-1.5 hover:bg-slate-50 transition-colors ${
-                      statusFilter === s ? 'font-bold text-[#0088ff] bg-blue-50/50' : 'text-slate-700'
+                      statusFilter === s ? 'font-semibold text-[#0088ff] bg-blue-50/50' : 'text-slate-700'
                     }`}
                   >
                     {s === 'ALL'
@@ -371,7 +371,7 @@ export default function OperationsApprovalsView({
                     setEmpStatusDropdownOpen(false);
                   }}
                   className={`w-full text-left px-3 py-1.5 hover:bg-slate-50 transition-colors ${
-                    empStatusFilter === 'ACTIVE' ? 'font-bold text-[#0088ff] bg-blue-50/50' : 'text-slate-700'
+                    empStatusFilter === 'ACTIVE' ? 'font-semibold text-[#0088ff] bg-blue-50/50' : 'text-slate-700'
                   }`}
                 >
                   All Active Employee Requests
@@ -383,7 +383,7 @@ export default function OperationsApprovalsView({
                     setEmpStatusDropdownOpen(false);
                   }}
                   className={`w-full text-left px-3 py-1.5 hover:bg-slate-50 transition-colors ${
-                    empStatusFilter === 'ALL' ? 'font-bold text-[#0088ff] bg-blue-50/50' : 'text-slate-700'
+                    empStatusFilter === 'ALL' ? 'font-semibold text-[#0088ff] bg-blue-50/50' : 'text-slate-700'
                   }`}
                 >
                   All Requests (Including Exited)
@@ -409,6 +409,8 @@ export default function OperationsApprovalsView({
                   ? 'All Types'
                   : moduleFilter === 'LEAVE'
                   ? 'Leave Requests'
+                  : moduleFilter === 'PROFILE'
+                  ? 'Profile Changes'
                   : 'Configuration Changes'}
               </span>
               <ChevronDown size={13} className="text-slate-400 ml-1" />
@@ -422,7 +424,7 @@ export default function OperationsApprovalsView({
                     setModuleDropdownOpen(false);
                   }}
                   className={`w-full text-left px-3 py-1.5 hover:bg-slate-50 transition-colors ${
-                    moduleFilter === 'ALL' ? 'font-bold text-[#0088ff] bg-blue-50/50' : 'text-slate-700'
+                    moduleFilter === 'ALL' ? 'font-semibold text-[#0088ff] bg-blue-50/50' : 'text-slate-700'
                   }`}
                 >
                   All Types
@@ -434,10 +436,22 @@ export default function OperationsApprovalsView({
                     setModuleDropdownOpen(false);
                   }}
                   className={`w-full text-left px-3 py-1.5 hover:bg-slate-50 transition-colors ${
-                    moduleFilter === 'LEAVE' ? 'font-bold text-[#0088ff] bg-blue-50/50' : 'text-slate-700'
+                    moduleFilter === 'LEAVE' ? 'font-semibold text-[#0088ff] bg-blue-50/50' : 'text-slate-700'
                   }`}
                 >
                   Leave Requests
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModuleFilter('PROFILE');
+                    setModuleDropdownOpen(false);
+                  }}
+                  className={`w-full text-left px-3 py-1.5 hover:bg-slate-50 transition-colors ${
+                    moduleFilter === 'PROFILE' ? 'font-semibold text-[#0088ff] bg-blue-50/50' : 'text-slate-700'
+                  }`}
+                >
+                  Profile Changes
                 </button>
                 <button
                   type="button"
@@ -446,7 +460,7 @@ export default function OperationsApprovalsView({
                     setModuleDropdownOpen(false);
                   }}
                   className={`w-full text-left px-3 py-1.5 hover:bg-slate-50 transition-colors ${
-                    moduleFilter === 'CONFIG' ? 'font-bold text-[#0088ff] bg-blue-50/50' : 'text-slate-700'
+                    moduleFilter === 'CONFIG' ? 'font-semibold text-[#0088ff] bg-blue-50/50' : 'text-slate-700'
                   }`}
                 >
                   Configuration Changes
@@ -512,7 +526,7 @@ export default function OperationsApprovalsView({
             <div className="w-16 h-16 rounded-full bg-blue-50 flex items-center justify-center text-[#0088ff] mb-4">
               <CheckCircle size={32} />
             </div>
-            <h3 className="text-base font-bold text-slate-800 mb-1">No Pending Approvals</h3>
+            <h3 className="text-base font-semibold text-slate-800 mb-1">No Pending Approvals</h3>
             <p className="text-xs text-slate-500 max-w-sm mb-4">
               All employee requests matching your filter criteria have been processed. New requests will appear here
               in real time.
@@ -532,7 +546,7 @@ export default function OperationsApprovalsView({
           <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-[#f8fafc] border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                <tr className="bg-[#f8fafc] border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   <th className="py-3 px-4 w-10 text-center">
                     <input
                       type="checkbox"
@@ -576,11 +590,11 @@ export default function OperationsApprovalsView({
                       <td className="py-3.5 px-4">
                         <div className="flex flex-col">
                           <div className="flex items-center gap-2 mb-0.5">
-                            <span className="font-bold text-slate-800 hover:text-[#0088ff] cursor-pointer" onClick={() => setDetailModalItem(item)}>
+                            <span className="font-semibold text-slate-800 hover:text-[#0088ff] cursor-pointer" onClick={() => setDetailModalItem(item)}>
                               {item.requestId}
                             </span>
                             <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-bold tracking-tight uppercase ${
+                              className={`px-2 py-0.5 rounded text-[11px] font-semibold tracking-tight uppercase ${
                                 item.module === 'LEAVE'
                                   ? 'bg-teal-50 text-teal-700 border border-teal-200'
                                   : 'bg-indigo-50 text-indigo-700 border border-indigo-200'
@@ -593,7 +607,7 @@ export default function OperationsApprovalsView({
                             {item.title}
                           </span>
                           {item.details?.reason && (
-                            <span className="text-slate-400 text-[10px] italic mt-0.5 line-clamp-1">
+                            <span className="text-slate-400 text-[11px] italic mt-0.5 line-clamp-1">
                               Reason: {item.details.reason}
                             </span>
                           )}
@@ -603,15 +617,15 @@ export default function OperationsApprovalsView({
                       {/* Employee Initiator */}
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-7 h-7 rounded-full bg-[#191f3a] text-white flex items-center justify-center font-bold text-[10px] flex-shrink-0">
+                          <div className="w-7 h-7 rounded-full bg-[#191f3a] text-white flex items-center justify-center font-semibold text-[11px] flex-shrink-0">
                             {item.initiator.firstName?.[0] || 'U'}
                             {item.initiator.lastName?.[0] || ''}
                           </div>
                           <div className="flex flex-col">
-                            <span className="font-bold text-slate-800 leading-tight">
+                            <span className="font-semibold text-slate-800 leading-tight">
                               {item.initiator.name}
                             </span>
-                            <span className="text-slate-400 text-[10px]">
+                            <span className="text-slate-400 text-[11px]">
                               {item.initiator.employeeNumber} · {item.initiator.departmentName}
                             </span>
                           </div>
@@ -704,7 +718,7 @@ export default function OperationsApprovalsView({
             {/* Modal Header */}
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
               <div className="flex items-center space-x-2">
-                <span className="font-bold text-slate-800 text-base">{detailModalItem.requestId}</span>
+                <span className="font-semibold text-slate-800 text-base">{detailModalItem.requestId}</span>
                 <span className="text-xs text-slate-400">·</span>
                 {getStatusBadge(detailModalItem.status)}
               </div>
@@ -721,12 +735,12 @@ export default function OperationsApprovalsView({
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
               {/* Initiator Card */}
               <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 flex items-center space-x-4">
-                <div className="w-12 h-12 rounded-full bg-[#191f3a] text-white flex items-center justify-center font-bold text-sm">
+                <div className="w-12 h-12 rounded-full bg-[#191f3a] text-white flex items-center justify-center font-semibold text-sm">
                   {detailModalItem.initiator.firstName?.[0]}
                   {detailModalItem.initiator.lastName?.[0]}
                 </div>
                 <div>
-                  <h4 className="font-bold text-slate-800 text-sm">{detailModalItem.initiator.name}</h4>
+                  <h4 className="font-semibold text-slate-800 text-sm">{detailModalItem.initiator.name}</h4>
                   <p className="text-xs text-slate-500">
                     {detailModalItem.initiator.employeeNumber} · {detailModalItem.initiator.designationName}
                   </p>
@@ -736,7 +750,7 @@ export default function OperationsApprovalsView({
 
               {/* Request Details Breakdown */}
               <div className="space-y-3">
-                <h5 className="text-xs font-bold uppercase tracking-wider text-slate-400">Request Information</h5>
+                <h5 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Request Information</h5>
                 <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100 text-xs">
                   <div className="p-3 flex justify-between">
                     <span className="text-slate-500 font-medium">Type</span>
@@ -778,7 +792,7 @@ export default function OperationsApprovalsView({
                 <div className="bg-blue-50/70 border border-blue-200 rounded-lg p-3 text-xs text-blue-800 flex items-start gap-2">
                   <Shield size={16} className="text-[#0088ff] flex-shrink-0 mt-0.5" />
                   <div>
-                    <span className="font-bold">Microsoft 365 App-Only Sync:</span>
+                    <span className="font-semibold">Microsoft 365 App-Only Sync:</span>
                     <p className="mt-0.5 text-[11px] text-blue-700">
                       Upon approval, an informational All-Day event will sync automatically to the department's Outlook
                       shared calendar (without touching personal mailboxes or OOO settings).
@@ -831,7 +845,7 @@ export default function OperationsApprovalsView({
       {actionModalItem && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn">
           <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 border border-slate-200">
-            <h3 className="font-bold text-slate-800 text-base mb-2">
+            <h3 className="font-semibold text-slate-800 text-base mb-2">
               {actionType === 'REJECT' ? 'Reject Request' : 'Return Request for Edit'}
             </h3>
             <p className="text-xs text-slate-500 mb-4">
@@ -858,7 +872,7 @@ export default function OperationsApprovalsView({
                 type="button"
                 disabled={!actionComments.trim() || actionInProgress}
                 onClick={() => handleSingleAction(actionModalItem, actionType, actionComments)}
-                className={`px-4 py-1.5 text-white text-xs font-bold rounded-lg transition-colors disabled:opacity-50 ${
+                className={`px-4 py-1.5 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50 ${
                   actionType === 'REJECT' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-blue-600 hover:bg-blue-700'
                 }`}
               >

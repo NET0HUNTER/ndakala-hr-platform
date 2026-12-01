@@ -110,8 +110,8 @@ export async function runColdStorageArchival(
         m365Config,
         doc.sharepointDriveId,
         doc.sharepointItemId,
-        doc.fileSizeBytes,
-        doc.checksumSha256,
+        doc.cloudFileSizeBytes ?? doc.fileSizeBytes,
+        doc.cloudChecksumSha256 ?? doc.checksumSha256,
       );
       if (!verify.exists || !verify.sizeMatch || !verify.checksumMatch) {
         report.skippedRemoteMismatchCount += 1;
